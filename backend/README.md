@@ -1,6 +1,6 @@
-# Python 服务 · init
+# Python 服务
 
-首版仅提供 FastAPI 启动入口、健康检查和空 SQLite 文件。没有业务表、绘图接口、设备通信或旧站请求。
+FastAPI 提供健康检查和手机热点配网接口。绘图与内容发布仍待接入。
 
 ## 本机启动
 
@@ -16,6 +16,18 @@ uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 启动后访问 [健康检查](http://127.0.0.1:8000/api/v1/health)。新库预期返回 `{"status":"ok","schema_version":0}`。健康检查只读，运行时数据库丢失将返回 503。按 Ctrl+C 停止本地服务。
 
+## 启用配网
+
+启动前在本机或部署平台的私有环境中同时设置以下变量。三项留空时健康检查可用，配网接口返回 503。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `INK_WIFI_WEB_TOKEN` | 网页提交和查状态使用的 Bearer 令牌 |
+| `INK_WIFI_DEVICE_TOKEN` | 设备取配置与上报使用的 Bearer 令牌，与固件私有配置一致 |
+| `INK_WIFI_HOTSPOT_SSID` | 固件配置的临时引导热点名称，用于阻止提交同名家庭网络 |
+
+两条令牌必须不同，各用 32–256 个字母、数字或 `._~-`。公网入口应使用 HTTPS，并让 Uvicorn 以单进程运行，例如 `uv run --locked uvicorn app.main:app --workers 1`。反向代理保留设备配置响应的 Content-Length 并关闭配置路径压缩。关闭包含请求体和授权头的访问日志。接口字段、权限和状态见[设备协议](../docs/device.md#配网-api)。
+
 ## 目录和数据
 
 | 路径 | 责任 |
@@ -23,11 +35,12 @@ uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `pyproject.toml`、`uv.lock` | 维护依赖及版本锁，换机重新同步，不复制虚拟环境 |
 | `app/main.py`、`app/api.py` | 应用工厂、启动生命周期、HTTP 路由 |
 | `app/config.py`、`app/database.py` | 数据目录、SQLite 初始化与只读检查 |
-| `app/services/`、`app/rendering/` | 预留业务服务和绘图模块，当前仅有包声明 |
+| `app/wifi_api.py`、`app/services/wifi.py` | 配网路由、候选配置缓存和 SQLite 状态 |
+| `app/rendering/` | 预留绘图模块，当前仅有包声明 |
 | `tests/` | 用临时目录和进程内客户端验证初始化 |
 | `data/screen.sqlite3` | 首次启动自动创建，仅存本机 |
 
-可用环境变量 `INK_DATA_DIR` 指定独立数据目录，相对路径从 `backend/` 解析。不要指向其他项目或旧服务的数据库。两台电脑默认各自建空库。切换分支前另行备份本地数据。首个业务版本再引入建表与迁移。
+可用环境变量 `INK_DATA_DIR` 指定独立数据目录，相对路径从 `backend/` 解析。配网启用后自动创建 `wifi_provisioning`，仅保留任务编号、状态、时限及原因。家庭 Wi-Fi 只在内存短暂存在。保留运行库及备份可延续配网编号。开发电脑上的本地库仍各自管理。
 
 ## 验证
 

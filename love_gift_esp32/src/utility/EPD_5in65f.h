@@ -48,15 +48,11 @@ Color Index
 #define EPD_5IN65F_WIDTH       600
 #define EPD_5IN65F_HEIGHT      448
 
-void EPD_5IN65F_Clear(UBYTE color);
-void EPD_5IN65F_Sleep(void);
-void EPD_5IN65F_Display(const UBYTE *image);
-void EPD_5IN65F_DisplayFullImage(const UBYTE *image);
-void EPD_5IN65F_Init(void);
-void EPD_5IN65F_Display_part(const UBYTE *image, UWORD xstart, UWORD ystart, UWORD image_width, UWORD image_heigh);
+#include "Frame565.h"
 
+bool displayReady565();
+bool savedFlip565();
+bool saveFlip565(bool flip);
+bool display565(const frame565::Source &src, bool flip, uint32_t expectedCrc);
 
 #endif
-
-
-

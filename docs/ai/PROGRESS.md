@@ -1,5 +1,26 @@
 # 开发进度
 
+## 2026-12-22 · M2 Python 配网 API
+
+- 在 `backend/app/wifi_api.py` 增加网页提交与查状态、ESP32 拉取与上报。固件原有路径、字段与成功状态码兼容。网页与设备分令牌，配置响应固定长度且不可缓存。`backend/app/services/wifi.py` 在进程内保存短期候选，SQLite 仅存递增编号、状态、原因和时限。
+- 在 `backend/` 执行 `.venv/Scripts/python.exe -m pytest -o faulthandler_timeout=10`，8 项通过，Starlette 有 1 条已有测试依赖弃用警告。测试覆盖并发一次性领取、权限、错误响应脱敏、状态推进、旧回执、过期、重启与 SQLite 内容。Windows 沙箱的 socketpair 卡住，获准后在沙箱外用进程内客户端运行。Ruff 检查和格式检查通过。
+- 新增 [旧 Python 接手记录](../code-inventory.md)。整理脚本入口、绘图输入字段和历史样本对照，不导入旧凭据或图片。后续确认绘图迁移范围。
+- Python API 已可接模拟设备。Vue 页面、公网部署、板级编译、实机和屏幕引导待做。保留已有 ESP32 工作区修改，未暂存、提交或推送。
+
+## 2026-12-22 · M2 ESP32 配网和断网恢复
+
+- 用户确认 Python 后续上公网。基于 `main` 的 `f26715b` 开发，仅改设备端和文档，未提交或推送。默认构建切到 `m2_wifi`，隔离旧联网入口和暂停中的显示工作。
+- `love_gift_esp32/src/m2/WifiFlow.h`、`WifiFlow.cpp` 实现首次配网、重连、试连、回退和结果补报。`ConfigReply.h` 校验下发字段，`main.cpp` 适配 Wi-Fi、HTTPS、校时及 NVS。`include/GiftConfig.example.h` 提供空模板。私有头文件已由子目录 `.gitignore` 排除。协议见 [设备文档](../device.md)。
+- 已运行 `python -m platformio project config --json-output` 核对默认环境和源文件过滤。`python -m platformio pkg install -e m2_wifi` 在沙箱内下载失败，未获准在外部下载。未完成板级构建，未烧录、连接旧接口或实测网络。Python 与 Vue 未变更。
+- 主机验证使用已有 ArduinoJson 7.4.2。Zig 0.13.0 默认 C++ 驱动构建运行库遇到缓存写入错误，改用其 Clang 前端，以 `-std=c++11 -Wall -Wextra -Werror` 编译 `src/m2/WifiFlow.cpp`、`test/wifi/test_main.cpp`，用 LLD 和本机运行库链接，运行 `.pio/wifitest.exe` 返回 0。测试覆盖错误和重复配置、首次连接、断网与计时回绕、旧网恢复、试连中重启、服务超时、写入失败、旧回执与新任务冲突。未覆盖 Arduino 硬件适配层。通用复测命令见[设备文档](../device.md)。
+- 下一步先完成板级编译，接入公网配网接口。当前仅输出串口状态和引导标志，尚不驱动屏幕。M1 仍暂停。
+
+## 2026-12-22 · 配网设计，显示调试暂停
+
+- `main` 的 init 已提交为 `f26715b`。本次按单台礼物的使用方式更新 [配网设计](../device.md)、README、AGENTS 与交接文档。仅讨论流程，未改配网代码、未启动服务、未实测。后端仍仅有健康检查。
+- 用户确认画面内容完整、方向不对。此前只读核对本地 154 对 BMP 与 BIN，按七色索引解包后逐像素一致。132 份七色 PNG 逆时针旋转 90° 后与 BMP 一致，另 22 份 RGBA 原图未直接匹配。尚不能确定实物应选哪个方向。
+- 前一阶段留下未提交的 `love_gift_esp32/platformio.ini`、`include/Frame565.h` 与 `src/utility/EPD_5in65f.cpp`、`.h`。M1 目标缺 `src/m1/main.cpp`，旧下载器仍调用旧驱动接口。**目前不可直接烧录**，待恢复显示任务时先补齐并构建。
+
 ## 2026-12-22 · 项目 init
 
 **首版只做初始化。** `backend/pyproject.toml` 和 `backend/uv.lock` 管理依赖。`backend/app/main.py` 的 `create_app()` 启动时通过 `config.py` 和 `database.py` 初始化空 SQLite。`api.py` 只提供 `GET /api/v1/health`。服务和绘图包暂为空，未迁入绘图、示例路由、设备逻辑或业务表。另更新根目录与后端的忽略规则、README、AGENTS 和四份交接文档。

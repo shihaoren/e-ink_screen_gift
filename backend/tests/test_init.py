@@ -20,7 +20,7 @@ def test_fresh_start(tmp_path, monkeypatch):
         assert path.read_bytes().startswith(b"SQLite format 3")
         with closing(sqlite3.connect(path)) as db:
             assert db.execute("SELECT name FROM sqlite_schema").fetchall() == []
-        assert set(app.openapi()["paths"]) == {"/api/v1/health"}
+        assert "/api/v1/health" in app.openapi()["paths"]
 
 
 def test_restart_keeps_existing_database(tmp_path):

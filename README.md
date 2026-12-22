@@ -2,7 +2,7 @@
 
 用手机或电脑编辑照片和文字，预览带日历、天气的七色画面，确认后交给 ESP32 显示。首测面板为微雪 **5.65inch e-Paper Module (F)**。
 
-**当前版本为项目 init。** [Python 工程](backend/README.md) 已具备锁定依赖、FastAPI 健康检查和空 SQLite 初始化。仅实现 `GET /api/v1/health`。旧工程保持原样，后续按计划逐项迁移绘图、业务表及发布功能。旧系统的花屏原因仍待实机验证。
+**这是一份竖放的七色墨水屏礼物。** ESP32 已实现手机热点配网和断网重连，Python 已实现网页提交、设备取配置、上报和查询状态。[配网协议](docs/device.md)和[本地配置](backend/README.md)已更新。ESP32 板级编译、实机联调、Vue 配网页面和屏幕引导图待完成。
 
 在根目录进入 `backend/`，执行 `uv sync --locked`，再执行 `uv run --locked uvicorn app.main:app`。首次启动自动创建 `backend/data/screen.sqlite3`，不需要单独安装 SQLite 服务。换机后用锁文件重建环境，运行数据不随 Git 同步。
 
@@ -13,6 +13,7 @@
 | 哪台电脑上有什么、实际做过哪些验证 | [进度与历史记录](docs/ai/PROGRESS.md) |
 | 选型理由和待定方案 | [技术决策](docs/ai/DECISIONS.md) |
 | 下一次设计讨论和后续实验 | [优先级清单](docs/ai/TODO.md) |
+| 旧 Python 可复用入口、字段和历史验证 | [绘图接手记录](docs/code-inventory.md) |
 
 ## 从旧系统到一个 Python 服务（目标架构）
 
@@ -23,7 +24,7 @@
 | Vue 3 | 手机和电脑共用编辑、预览、确认发布与设备状态页面。构建后的静态文件由 Python 同源提供。 |
 | Python · FastAPI + Pillow | 接收图片和文字，获取日历与天气数据，在进程内排版并量化一次，生成预览 PNG 与设备 BIN。 |
 | SQLite + 本地文件 | 数据库存设备、内容版本、发布记录和刷新回执。原图、预览与帧文件单独存放，备份时一起恢复。 |
-| ESP32 | 本地配网，主动检查更新，校验完整帧，按面板时序刷新、休眠并回报结果。家庭 Wi-Fi 密码只交给设备。 |
+| ESP32 | 先连手机临时热点，从新服务取回网页提交的家庭 Wi-Fi。日常主动检查内容，校验完整帧，按面板时序刷新、休眠并回报结果。 |
 
 **建议的发布流程**
 
@@ -37,8 +38,8 @@
 
 | 位置 | 已核对的用途 | Git 状态与边界 |
 | --- | --- | --- |
-| [backend](backend/README.md) | 新 Python 工程，`app/main.py` 创建应用。 | init 的可验证入口，当前无业务表。 |
-| `love_gift_esp32/` | 旧 Arduino 固件。入口 `src/main.cpp` → `src/inkScreen.cpp` → `src/BinFileDownloader.cpp`。仅有 `esp32dev`。 | `src/InitWifi.cpp` 含本地凭据，保留在本机。新检出的旧固件缺该实现，无法直接完整构建。 |
+| [backend](backend/README.md) | 新 Python 工程，`app/main.py` 创建应用。 | 健康检查与配网 API。启用配网后 SQLite 留存编号和状态。 |
+| [love_gift_esp32](love_gift_esp32/platformio.ini) | 默认 `m2_wifi` 只编译 [src/m2](love_gift_esp32/src/m2/) 的网络逻辑。另有待完成的 `m1_5in65f` 和历史 `esp32dev`。 | [私有配置模板](love_gift_esp32/include/GiftConfig.example.h) 留空时禁用联网。新目标无需旧的 `src/InitWifi.cpp`，不接旧站。 |
 | `epaperCreate/` | `ImgCreate.py`、`DayCreate.py` 等提供旧绘图参考。 | 含本地配置、密钥与素材，整个目录仅留本机。换机前单独核实安全备份。 |
 | `dst-server/` | 旧 Java 后端。可查 `EpaperTask.java` 和 `EpaperStatusController.java` 梳理调度与状态。 | 含私密配置，仅留本机，不直接运行。 |
 | `my-love-project/` | 旧 Vue 源码，重点看 `src/components/Edit.vue`、`Preview.vue` 和 `src/stores/Ink.ts`。 | 私人头像和照片不随仓库分发。旧上传与配网接口禁止直连。 |
@@ -66,8 +67,8 @@
 | 阶段 | 当前状态 | 验收重点 |
 | --- | --- | --- |
 | M0 工程初始化 | Python 初始化 3 项测试通过，Ruff 检查通过 | 固定目录与锁文件，后续在现有结构内开发 |
-| M1 离线显示 | 历史构建通过，本机缺对应源码，实机待测 | 至少三轮颜色、方向、边框、休眠唤醒 |
-| M2 本地配网 | 待设计验证 | 密码错误可重试，掉电可恢复，服务离线仍能配网 |
+| M1 离线显示 | 本机固件改动未完成，暂停至板卡到手 | 补齐入口和调用方，编译后校准竖屏方向、颜色与休眠唤醒 |
+| M2 手机热点引导 | ESP32 主机模拟与 Python 配网 API 测试通过 | 接入 Vue 页面，验证板级构建、真实热点、掉电重连和屏幕引导 |
 | M3 Python 与设备 | 服务骨架已就绪，业务待实现 | 预览与帧一致，坏帧拒收，成功后回执 |
 | M4 Vue 双端流程 | 旧源码未改，未联调 | 编辑、返回、预览、发布、失败重试和状态查询 |
 | M5 长期运行 | 待验证 | 跨日、断网恢复、刷新间隔和备份恢复 |

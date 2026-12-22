@@ -29,6 +29,33 @@
 #
 ******************************************************************************/
 #include "EPD_5in65f.h"
+#include <Preferences.h>
+
+static_assert(EPD_5IN65F_WIDTH == frame565::Width && EPD_5IN65F_HEIGHT == frame565::Height,
+              "Wrong panel");
+static uint32_t lastAttemptEnd = 0;
+static bool stopped = false;
+
+bool displayReady565() {
+    // With no trustworthy wall clock after a reset, always wait a full interval.
+    return !stopped && millis() - lastAttemptEnd >= 180000UL;
+}
+
+bool savedFlip565() {
+    Preferences prefs;
+    if (!prefs.begin("ink565", true)) return false;
+    const bool flip = prefs.getBool("flip", false);
+    prefs.end();
+    return flip;
+}
+
+bool saveFlip565(bool flip) {
+    Preferences prefs;
+    if (!prefs.begin("ink565", false)) return false;
+    const bool ok = prefs.putBool("flip", flip) == 1;
+    prefs.end();
+    return ok;
+}
 
 /******************************************************************************
 function :	Software reset
@@ -71,24 +98,30 @@ static void EPD_5IN65F_SendData(UBYTE Data)
 }
 
 
-static void EPD_5IN65F_BusyHigh(void)// If BUSYN=0 then waiting
-{
-    while(!(DEV_Digital_Read(EPD_BUSY_PIN)));
+static bool waitBusy(const char *stage, int level, uint32_t timeoutMs) {
+    const uint32_t start = millis();
+    while (DEV_Digital_Read(EPD_BUSY_PIN) != level) {
+        if (millis() - start >= timeoutMs) {
+            Serial.printf("BUSY timeout stage=%s expected=%d\n", stage, level);
+            return false;
+        }
+        delay(1);
+    }
+    Serial.printf("BUSY %s %lu ms\n", stage, (unsigned long)(millis() - start));
+    return true;
 }
 
-static void EPD_5IN65F_BusyLow(void)// If BUSYN=1 then waiting
-{
-    while(DEV_Digital_Read(EPD_BUSY_PIN));
+static void setResolution() {
+    EPD_5IN65F_SendCommand(0x61);
+    EPD_5IN65F_SendData(0x02);
+    EPD_5IN65F_SendData(0x58);
+    EPD_5IN65F_SendData(0x01);
+    EPD_5IN65F_SendData(0xC0);
 }
 
-/******************************************************************************
-function :	Initialize the e-Paper register
-parameter:
-******************************************************************************/
-void EPD_5IN65F_Init(void)
-{
-	EPD_5IN65F_Reset();
-    EPD_5IN65F_BusyHigh();
+static bool initPanel() {
+    EPD_5IN65F_Reset();
+    if (!waitBusy("reset", HIGH, 5000)) return false;
     EPD_5IN65F_SendCommand(0x00);
     EPD_5IN65F_SendData(0xEF);
     EPD_5IN65F_SendData(0x08);
@@ -111,115 +144,63 @@ void EPD_5IN65F_Init(void)
     EPD_5IN65F_SendData(0x37);
     EPD_5IN65F_SendCommand(0x60);
     EPD_5IN65F_SendData(0x22);
-    EPD_5IN65F_SendCommand(0x61);
-    EPD_5IN65F_SendData(0x02);
-    EPD_5IN65F_SendData(0x58);
-    EPD_5IN65F_SendData(0x01);
-    EPD_5IN65F_SendData(0xC0);
+    setResolution();
     EPD_5IN65F_SendCommand(0xE3);
     EPD_5IN65F_SendData(0xAA);
-	
-	DEV_Delay_ms(100);
+    DEV_Delay_ms(100);
     EPD_5IN65F_SendCommand(0x50);
     EPD_5IN65F_SendData(0x37);
+    return true;
 }
 
-/******************************************************************************
-function :	Clear screen
-parameter:
-******************************************************************************/
-void EPD_5IN65F_Clear(UBYTE color)
-{
-    EPD_5IN65F_SendCommand(0x61);//Set Resolution setting
-    EPD_5IN65F_SendData(0x02);
-    EPD_5IN65F_SendData(0x58);
-    EPD_5IN65F_SendData(0x01);
-    EPD_5IN65F_SendData(0xC0);
-    EPD_5IN65F_SendCommand(0x10);
-    for(int i=0; i<EPD_5IN65F_HEIGHT; i++) {
-        for(int j=0; j<EPD_5IN65F_WIDTH/2; j++)
-            EPD_5IN65F_SendData((color<<4)|color);
+static bool stopPanel() {
+    // Do not send further display commands to a controller in an unknown state.
+    DEV_Digital_Write(EPD_CS_PIN, HIGH);
+    DEV_Digital_Write(EPD_RST_PIN, LOW);
+    stopped = true;
+    Serial.println("STOP: check panel and power before restarting");
+    return false;
+}
+
+bool display565(const frame565::Source &src, bool flip, uint32_t expectedCrc) {
+    using namespace frame565;
+    if (!displayReady565()) return false;
+    const Result raw = scan(src, false);
+    if (raw.status != Status::Ok || raw.crc != expectedCrc) {
+        Serial.printf("Reject frame status=%d row=%u crc=%08lX expected=%08lX\n",
+                      int(raw.status), unsigned(raw.row), (unsigned long)raw.crc,
+                      (unsigned long)expectedCrc);
+        return false;
     }
-    EPD_5IN65F_SendCommand(0x04);//0x04
-    EPD_5IN65F_BusyHigh();
-    EPD_5IN65F_SendCommand(0x12);//0x12
-    EPD_5IN65F_BusyHigh();
-    EPD_5IN65F_SendCommand(0x02);  //0x02
-    EPD_5IN65F_BusyLow();
-    DEV_Delay_ms(500);
-}
+    const Result target = flip ? scan(src, true) : raw;
+    if (target.status != Status::Ok) return false;
+    Serial.printf("5.65F 600x448 bytes=%u flip=%d raw=%08lX target=%08lX\n",
+                  unsigned(FrameBytes), flip, (unsigned long)raw.crc, (unsigned long)target.crc);
 
-/******************************************************************************
-function :	Sends the image buffer in RAM to e-Paper and displays
-parameter:
-******************************************************************************/
-void EPD_5IN65F_Display(const UBYTE *image)
-{
-    UWORD i, j;
-    EPD_5IN65F_SendCommand(0x61);//Set Resolution setting
-    EPD_5IN65F_SendData(0x02);
-    EPD_5IN65F_SendData(0x58);
-    EPD_5IN65F_SendData(0x01);
-    EPD_5IN65F_SendData(0xC0);
+    if (!initPanel()) return stopPanel();
+    setResolution();
     EPD_5IN65F_SendCommand(0x10);
-    for(i=0; i<EPD_5IN65F_HEIGHT; i++) {
-        for(j=0; j<EPD_5IN65F_WIDTH/2; j++) {
-					EPD_5IN65F_SendData(image[j+i*EPD_5IN65F_WIDTH/2]);
-				}
+    const Result sent = scan(src, flip, EPD_5IN65F_SendData);
+    if (sent.status != Status::Ok || sent.crc != target.crc) {
+        Serial.printf("Abort before refresh row=%u crc=%08lX\n",
+                      unsigned(sent.row), (unsigned long)sent.crc);
+        return stopPanel();
     }
-    EPD_5IN65F_SendCommand(0x04);//0x04
-    EPD_5IN65F_BusyHigh();
-    EPD_5IN65F_SendCommand(0x12);//0x12
-    EPD_5IN65F_BusyHigh();
-    EPD_5IN65F_SendCommand(0x02);  //0x02
-    EPD_5IN65F_BusyLow();
-	DEV_Delay_ms(200);
-}
 
-/******************************************************************************
-function :	Sends the part image buffer in RAM to e-Paper and displays
-parameter:
-******************************************************************************/
-void EPD_5IN65F_Display_part(const UBYTE *image, UWORD xstart, UWORD ystart, 
-									UWORD image_width, UWORD image_heigh)
-{
-    unsigned long i,j;
-    EPD_5IN65F_SendCommand(0x61);//Set Resolution setting
-    EPD_5IN65F_SendData(0x02);
-    EPD_5IN65F_SendData(0x58);
-    EPD_5IN65F_SendData(0x01);
-    EPD_5IN65F_SendData(0xC0);
-    EPD_5IN65F_SendCommand(0x10);
-    for(i=0; i<EPD_5IN65F_HEIGHT; i++) {
-        for(j=0; j< EPD_5IN65F_WIDTH/2; j++) {
-						if(i<image_heigh+ystart && i>=ystart && j<(image_width+xstart)/2 && j>=xstart/2) {
-							EPD_5IN65F_SendData(image[(j-xstart/2) + (image_width/2*(i-ystart))]);
-						}
-						else {
-							EPD_5IN65F_SendData(0x11);
-						}
-				}
-    }
-    EPD_5IN65F_SendCommand(0x04);//0x04
-    EPD_5IN65F_BusyHigh();
-    EPD_5IN65F_SendCommand(0x12);//0x12
-    EPD_5IN65F_BusyHigh();
-    EPD_5IN65F_SendCommand(0x02);  //0x02
-    EPD_5IN65F_BusyLow();
-	DEV_Delay_ms(200);
-	
-}
-
-/******************************************************************************
-function :	Enter sleep mode
-parameter:
-******************************************************************************/
-void EPD_5IN65F_Sleep(void)
-{
-    DEV_Delay_ms(100);
+    EPD_5IN65F_SendCommand(0x04);
+    if (!waitBusy("power-on", HIGH, 10000)) return stopPanel();
+    EPD_5IN65F_SendCommand(0x12);
+    // Require the refresh busy pulse, not just a stale HIGH after power-on.
+    if (!waitBusy("refresh-start", LOW, 3000) ||
+        !waitBusy("refresh-end", HIGH, 90000)) return stopPanel();
+    EPD_5IN65F_SendCommand(0x02);
+    if (!waitBusy("power-off", LOW, 10000)) return stopPanel();
+    DEV_Delay_ms(200);
     EPD_5IN65F_SendCommand(0x07);
     EPD_5IN65F_SendData(0xA5);
     DEV_Delay_ms(100);
-	DEV_Digital_Write(EPD_RST_PIN, 0); // Reset
+    DEV_Digital_Write(EPD_RST_PIN, LOW);
+    lastAttemptEnd = millis();
+    Serial.println("Refresh sequence complete; sleeping");
+    return true;
 }
-

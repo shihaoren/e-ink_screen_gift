@@ -11,10 +11,10 @@
 ## 已确认的方向
 
 - **M1 首测面板为微雪 5.65inch e-Paper Module (F)**。按[微雪手册](https://www.waveshare.net/wiki/5.65inch_e-Paper_Module_%28F%29_Manual)核对实物、驱动和帧规格。M1 目标 `m1_5in65f` 只使用对应驱动。先核对本机 `platformio.ini` 是否定义了它，不能用旧 `esp32dev` 代替。另一块 7.3 英寸屏的型号后缀待核实。
-- 优先保证首次配网、失败恢复和可靠刷新。家庭 Wi-Fi 凭据只在手机或电脑与设备之间传递。禁用旧站配网接口，禁止打印、提交或外发密码和密钥。
+- 这是单台礼物。首次和持续断网时按[手机热点引导方案](docs/device.md)配网。只有专用临时热点名称和密码可以显示在墨水屏上，由本机配置注入固件。家庭 Wi-Fi 通过新站受保护的设备通道下发，不上屏。禁用旧站配网接口，禁止在日志、Git 或截图中留下凭据。
 - 新项目是以日历和天气为主的墨水屏。用户可上传照片、写文字、预览并发布。手机和电脑同等支持。
 - 旧 Java 服务、Vue 工程、绘图脚本、`dist/`、`like-girl-v5.2.0/`、`pythonCreate/` 与转换工具都是参考。先对照实际源码和暂存版本，再筛选可复用的代码和素材迁入独立 Vue/Python 应用。保留来源和许可说明。PHP 仓库保持参考状态。不得直连旧接口。原 `dist/` 由用户明确确认后才清理。
-- 默认采用 Vue 3 + Python FastAPI/Pillow + SQLite + ESP32-S3 Arduino/PlatformIO。Vue 构建产物与 API 同源部署，生产只需一个应用服务。Python 进程内调用绘图模块。避免恢复 Java 调 Python、MySQL、独立任务服务等依赖。
+- 默认采用 Vue 3 + Python FastAPI/Pillow + SQLite + 微雪 e-Paper ESP32 Driver Board（经典 ESP32，Arduino/PlatformIO）。Vue 构建产物与 API 同源部署，生产只需一个应用服务。Python 进程内调用绘图模块。避免恢复 Java 调 Python、MySQL、独立任务服务等依赖。
 - 同一份七色像素生成网页预览与屏幕数据。5.65 F 原生 600 × 448，4 bpp，300 字节/行，共 134400 字节。完整校验型号、尺寸、长度、CRC 和颜色码后才允许初始化显示。实际刷新至少间隔 180 秒，按手册安排每日刷新。空闲时让屏幕休眠或断电，唤醒后重新初始化。多面板按设备登记匹配固件规格。
 
 ## 修改与交付
