@@ -1,0 +1,24 @@
+# 未脱敏的旧服务和绘图参考留在本机。
+/dst-server/
+/epaperCreate/
+
+# 旧硬件配置和私人素材，脱敏确认后再纳入版本管理。
+/love_gift_esp32/src/InitWifi.cpp
+/my-love-project/public/avatar/
+/my-love-project/public/photo/
+
+.vscode/
+.idea/
+*.swp
+*.swo
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
