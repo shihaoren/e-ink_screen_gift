@@ -1,47 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from "vue";
-import { useInkStore } from "@/stores/Ink.ts";
-import type { InkScreen } from "@/Interface/InkScreen.ts";
-import router from "@/router";
-import { Lunar,SolarUtil} from 'lunar-typescript'
-import service from "@/utils/request.ts";
-import type {RealtimeWeather} from "@/Interface/Weather.ts";
-import axios from "axios";
+import { computed } from 'vue'
+import { useInkStore } from '@/stores/Ink'
+import { Lunar, SolarUtil } from 'lunar-typescript'
+import weatherIcon from '../../public/weather/未知.png'
+import calendarIcon from '../../public/weather/日历.png'
+import moon0 from '../../public/weather/moon_0.png'
+import moon1 from '../../public/weather/moon_1.png'
+import moon2 from '../../public/weather/moon_2.png'
 
-const inkStore = useInkStore()
-// 存储天气图标路径
-const weatherIcon = ref<string>('/weather/未知.png')
-
-const inkScreen = ref<InkScreen>()
-onMounted(() => {
-  if (inkStore.inkScreenData) {
-    inkScreen.value = inkStore.inkScreenData
-  }
-  getWeatherInfo();
-})
-const getWeatherInfo = () =>{
-  service.get('/server/weather/getWeatherInfo',{
-    params:{
-      city:"杭州"
-    }
-  }).then(res => {
-    const weather: RealtimeWeather = res.data
-    weatherIcon.value =  getWeatherIcon(weather.info);
-  })
-}
-
-// 根据天气info选择图标
-function getWeatherIcon(info: string | null): string {
-  if (!info) return '/weather/未知.png'
-  if (info.includes('晴')) return '/weather/晴.png'
-  if (info.includes('云') || info.includes('阴')) return '/weather/云.png'
-  if (info.includes('雨')) return '/weather/雨.png'
-  if (info.includes('雪')) return '/weather/雪.png'
-  if (info.includes('雾') || info.includes('霾')) return '/weather/雾.png'
-  if (info.includes('冰')) return '/weather/冰.png'
-  if (info.includes('沙') || info.includes('尘')) return '/weather/沙.png'
-  return '/weather/未知.png'
-}
+const inkScreen = useInkStore().inkScreenData
 
 // 获取当前日期
 const currentDate = computed(() => {
@@ -72,7 +39,7 @@ const currentDate = computed(() => {
   } else {
     luCount = 2 // 上弦或下弦
   }
-  const moonImage = `/weather/moon_${luCount}.png`
+  const moonImage = [moon0, moon1, moon2][luCount]
 
   return {
     month,
@@ -80,54 +47,14 @@ const currentDate = computed(() => {
     daysInYear,
     totalDay,
     weekday: `星期${weekday}`,
-    lunar: lunar.getMonthInChinese() + lunar.getDayInChinese(),
+    lunar: lunar.getMonthInChinese() + '月' + lunar.getDayInChinese(),
     moonImage
   }
 })
-
-
-const exportImage = async () => {
-
-  if (!inkScreen.value?.img) {
-    alert('没有图片可上传');
-    return;
-  }
-
-  // 将 base64 转换为 Blob
-  const base64 = inkScreen.value.img;
-  const arr = base64.split(',');
-  const mime = arr[0].match(/:(.*?);/)?.[1] || 'image/png';
-  const bstr = atob(arr[1]);
-  let n = bstr.length;
-  const u8arr = new Uint8Array(n);
-  while (n--) {
-    u8arr[n] = bstr.charCodeAt(n);
-  }
-  const file = new File([u8arr], `${inkScreen.value.title}___${inkScreen.value.text}.png`, { type: mime });
-
-  // 上传
-  const formData = new FormData();
-  formData.append('file', file);
-
-  try {
-    const res = await axios.post('https://dicerun.cn/server/epaper/upload', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
-    console.log('上传结果:', res.data);
-    alert('上传成功');
-  } catch (err: any) {
-    console.error('上传失败', err);
-    alert('上传失败：' + err.message);
-  }
-};
-
-const gotoEdit = ()=>{
-  router.go(-1)
-}
 </script>
 
 <template>
-    <div class="card col-lg-12 col-md-12 col-sm-12 col-sm-x-12">
+    <div class="gift-preview card col-lg-12 col-md-12 col-sm-12 col-sm-x-12">
       <div class="image-placeholder">
         <div class="container" id="captureArea">
           <!-- 顶部图片区域 -->
@@ -165,7 +92,7 @@ const gotoEdit = ()=>{
           <div class="footer-section">
             <div class="creator-info">
               <div class="logo">
-                <img src="/weather/日历.png" alt="" class="logo"/>
+                <img :src="calendarIcon" alt="" class="logo"/>
               </div>
               <span class="creator-name">©Jimmy</span>
               <span class="progress">{{ currentDate.daysInYear }}/{{  currentDate.totalDay}}</span>
@@ -174,8 +101,8 @@ const gotoEdit = ()=>{
         </div>
       </div>
       <div class="button-container">
-        <button class="btn btn-preview" @click="gotoEdit">返回编辑</button>
-        <button class="btn btn-preview" @click="exportImage">确定</button>
+        <button class="btn btn-preview" @click="$router.push({ name: 'inkscreen-edit' })">返回编辑</button>
+        <button class="btn btn-preview" type="button" disabled title="目前仅本地预览，尚未接入发布">确定</button>
       </div>
     </div>
 </template>

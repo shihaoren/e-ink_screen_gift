@@ -1,99 +1,57 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { useRouter } from "vue-router";
-import type {WifiConfig} from "@/Interface/WifiConfig.ts";
-import type {InkScreen} from "@/Interface/InkScreen.ts";
-import {useInkStore} from "@/stores/Ink.ts";
-import service from "@/utils/request.ts";
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useInkStore } from '@/stores/Ink'
 
-const wifiConfig = ref<WifiConfig>({
-  ssid: undefined,
-  password: undefined,
-  deviceId: "love-num-01",
-});
+import Wifi from '@/wifi/Wifi.vue'
 
-const inkScreen = ref<InkScreen>({});
+const router = useRouter()
+const inkScreen = useInkStore().inkScreenData
+const fileInput = ref<HTMLInputElement>()
+const error = ref('')
+const reading = ref(false)
 
-const router = useRouter();
-const imagePreview = ref<string>("");
-const fileInput = ref<HTMLInputElement | null>(null);
-
-// WiFi配置提交
-const submit = async () => {
-  if (!wifiConfig.value.ssid || !wifiConfig.value.password) {
-    alert("请填写完整的WiFi信息");
-    return;
+function handleImageUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  input.value = ''
+  if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    error.value = '请选择不超过 5 MB 的 JPG 或 PNG 图片。'
+    return
   }
-  saveWifiConfig(wifiConfig.value);
-};
 
-const saveWifiConfig =  (info: WifiConfig) => {
-  service.post("/server/wifiConfig/save",info).then(res => {
-    console.log(res);
-    alert("WiFi配置提交成功！");
-  })
+  error.value = ''
+  reading.value = true
+  const reader = new FileReader()
+  reader.onload = () => { inkScreen.img = String(reader.result) }
+  reader.onerror = () => { error.value = '图片读取失败，请重新选择。' }
+  reader.onloadend = () => { reading.value = false }
+  reader.readAsDataURL(file)
 }
 
-// 图片选择处理（本地预览）
-const handleImageUpload = (event: Event) => {
-  const target = event.target as HTMLInputElement;
-  const file = target.files?.[0];
+function triggerImageUpload() {
+  if (!reading.value) fileInput.value?.click()
+}
 
-  if (!file) return;
+function removeImage() {
+  inkScreen.img = undefined
+}
 
-  // 检查文件类型
-  if (!file.type.startsWith('image/')) {
-    alert("请选择图片文件");
-    return;
+function goPreview() {
+  if (!inkScreen.title?.trim() && !inkScreen.text?.trim() && !inkScreen.img) {
+    error.value = '先选一张照片，或写下标题、正文。'
+    return
   }
-
-  // 检查文件大小 (限制为5MB)
-  if (file.size > 5 * 1024 * 1024) {
-    alert("图片大小不能超过5MB");
-    return;
-  }
-
-  // 直接读取文件并预览，无需上传
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const result = e.target?.result as string;
-    imagePreview.value = result;
-    inkScreen.value.img = result;
-  };
-
-  reader.readAsDataURL(file);
-};
-
-// 触发文件选择
-const triggerImageUpload = () => {
-  fileInput.value?.click();
-};
-
-// 删除图片
-const removeImage = () => {
-  imagePreview.value = "";
-  inkScreen.value.img = undefined;
-  if (fileInput.value) {
-    fileInput.value.value = "";
-  }
-};
-// 预览页面跳转
-const goPreview = () => {
-  if (!inkScreen.value.title && !inkScreen.value.text && !inkScreen.value.img) {
-    alert("请至少填写标题、正文或上传图片");
-    return;
-  }
-  const inkStore = useInkStore()
-  inkStore.setData(inkScreen.value)
   router.push({ name: 'inkscreen-preview' })
-};
+}
 </script>
 
 <template>
-  <div class="container">
+  <div class="container gift-editor" @input="error = ''">
 
     <!-- WiFi配置卡片 -->
-    <div class="config-card wifi-card">
+    <div class="config-card wifi-card" id="wifi-card">
       <div class="card-header">
         <div class="header-icon wifi-icon">📶</div>
         <div class="header-content">
@@ -102,41 +60,43 @@ const goPreview = () => {
         </div>
       </div>
 
-      <div class="form-content">
-        <div class="input-group">
-          <label for="ssid" class="input-label">网络名称(SSID)</label>
-          <input
-              id="ssid"
-              type="text"
-              class="form-input"
-              placeholder="请输入WiFi网络名称"
-              v-model="wifiConfig.ssid"
-          />
-        </div>
+      <Wifi v-slot="{ wifiConfig, open }">
+        <form class="form-content" autocomplete="off" @submit.prevent="open">
+          <div class="input-group">
+            <label for="ssid" class="input-label">网络名称(SSID)</label>
+            <input
+                id="ssid" autocapitalize="off" spellcheck="false"
+                type="text"
+                class="form-input"
+                placeholder="请输入WiFi网络名称"
+                v-model="wifiConfig.ssid"
+            />
+          </div>
 
-        <div class="input-group">
-          <label for="password" class="input-label">网络密码</label>
-          <input
-              id="password"
-              type="password"
-              class="form-input"
-              placeholder="请输入WiFi密码"
-              v-model="wifiConfig.password"
-          />
-        </div>
+          <div class="input-group">
+            <label for="password" class="input-label">网络密码</label>
+            <input
+                id="password" autocomplete="new-password"
+                type="password"
+                class="form-input"
+                placeholder="请输入WiFi密码"
+                v-model="wifiConfig.password"
+            />
+          </div>
 
-        <div class="device-info">
-          <span class="device-label">设备ID:</span>
-          <span class="device-id">{{ wifiConfig.deviceId }}</span>
-        </div>
+          <div class="device-info">
+            <span class="device-label">设备ID:</span>
+            <span class="device-id">love-num-01</span>
+          </div>
 
-        <div class="button-group">
-          <button type="button" class="btn btn-primary" @click="submit">
-            <span class="btn-icon">🔗</span>
-            连接网络
-          </button>
-        </div>
-      </div>
+          <div class="button-group">
+            <button type="submit" class="btn btn-primary" aria-label="相框配网">
+              <span class="btn-icon" aria-hidden="true">🔗</span>
+              连接网络
+            </button>
+          </div>
+        </form>
+      </Wifi>
     </div>
 
     <!-- 墨水屏配置卡片 -->
@@ -153,7 +113,7 @@ const goPreview = () => {
         <!-- 图片选择区域 -->
         <div class="upload-section">
           <label class="input-label">显示图片</label>
-          <div class="image-upload-area" @click="triggerImageUpload" v-if="!imagePreview">
+          <div class="image-upload-area" role="button" tabindex="0" @keydown.enter.prevent="triggerImageUpload" @keydown.space.prevent="triggerImageUpload" @click="triggerImageUpload" v-if="!inkScreen.img">
             <div class="upload-placeholder">
               <div class="upload-icon">📷</div>
               <p class="upload-text">点击选择图片</p>
@@ -162,13 +122,13 @@ const goPreview = () => {
           </div>
 
           <!-- 图片预览 -->
-          <div class="image-preview" v-if="imagePreview">
-            <img :src="imagePreview" alt="预览图片" class="preview-img">
+          <div class="image-preview" v-if="inkScreen.img">
+            <img :src="inkScreen.img" alt="已选照片" class="preview-img">
             <div class="image-actions">
               <button class="btn-icon-small btn-change" @click="triggerImageUpload">
                 🔄 更换
               </button>
-              <button class="btn-icon-small btn-remove" @click="removeImage">
+              <button class="btn-icon-small btn-remove" aria-label="删除图片" @click="removeImage">
                 🗑️删除
               </button>
             </div>
@@ -176,9 +136,9 @@ const goPreview = () => {
           <input
               ref="fileInput"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png"
               @change="handleImageUpload"
-              style="display: none"
+              hidden
           />
         </div>
         <div class="input-group">
@@ -203,8 +163,9 @@ const goPreview = () => {
           ></textarea>
         </div>
 
+        <p v-if="error" role="alert">{{ error }}</p>
         <div class="button-group">
-          <button type="button" class="btn btn-secondary" @click="goPreview">
+          <button type="button" class="btn btn-secondary" aria-label="预览效果" :disabled="reading" @click="goPreview">
             <span class="btn-icon">👁️</span>
             预览效果
           </button>

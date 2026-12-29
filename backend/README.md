@@ -1,12 +1,12 @@
 # Python 服务
 
-FastAPI 同源提供 Vue 配网页、健康检查和手机热点配网接口。绘图与内容发布仍待接入。
+FastAPI 同源提供 Vue 网站、健康检查和手机热点配网接口。浏览和本地预览无需配网。绘图与内容发布仍待接入。
 
 ## 本机启动
 
 准备 Python 3.12 或更高版本及 uv。本轮验证使用 Python 3.13。SQLite 由 Python 标准库提供，不需要另装数据库服务、创建账号或导入 SQL。
 
-Windows 下在本目录运行 `..\start-python.cmd` 即可启动接口。脚本会复用已运行的本机服务，缺少 `.env` 时创建随机测试配置，已有文件保持原样。希望同时构建并使用网页时，运行 `..\start.cmd`。详见[根目录启动步骤](../README.md#启动配网页)。
+Windows 下在本目录运行 `..\start-python.cmd` 即可启动接口。脚本会复用已运行的本机服务，缺少 `.env` 时创建随机测试配置，已有文件保持原样。希望同时构建并使用网页时，运行 `..\start.cmd`。详见[根目录启动步骤](../README.md#启动网站)。
 
 已有本机配置时，也可以在 `backend/` 手动执行以下命令。
 
@@ -14,7 +14,7 @@ Windows 下在本目录运行 `..\start-python.cmd` 即可启动接口。脚本�
 uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
 ```
 
-访问 [配网页](http://127.0.0.1:8000/wifi) 或根路径。服务启动时挂载 `dist/wifi/assets/`。未构建时页面返回 503，API 仍可独立工作。前端首次构建后需重启 Python。仅测试健康检查可从仓库根目录执行以下命令。
+访问[网站首页](http://127.0.0.1:8000/)。`app/main.py` 的 `WEB_ROUTES` 只为已知网页路径返回 Vue 入口，`/wifi` 保留给二维码。新增页面时同步更新前后端路由。服务启动时挂载 `dist/wifi/assets/`。未构建时页面返回 503，API 仍可独立工作。首次构建或更新 Python 路由后需重启服务。仅测试健康检查可从仓库根目录执行以下命令。
 
 ```powershell
 Set-Location backend

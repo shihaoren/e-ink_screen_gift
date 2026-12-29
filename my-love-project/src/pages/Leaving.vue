@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fallbackImage } from "@/assets/localMedia"
 
 </script>
 
@@ -17,17 +18,17 @@
                 今天</i>
             </div>
             <div class="user_info">
-              <img src="/avatar/jimmy.jpg">
+              <img :src="'/local-media/left'" @error="fallbackImage">
               <span class="name">嘟嘟</span>
             </div>
             <div class="text">测试一下捏</div>
           </div>
         </div>
-        <form action="#" method="post">
-          <textarea name="text" id="wenben" rows="8" placeholder="请输入您的留言内容..."></textarea>
+        <form @submit.prevent>
+          <textarea disabled name="text" id="wenben" rows="8" placeholder="请输入您的留言内容..."></textarea>
           <div class="input-sub">
-            <button type="button" id="leavingPost" class="tijiao">提交留言
-              <svg style="width:1.3em;height: 1.3em;" t="1717899795089" class="icon"
+            <button type="button" disabled title="暂未接入新服务" id="leavingPost" class="tijiao">提交留言
+              <svg  t="1717899795089" class="icon"
                    viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"
                    p-id="28276" width="200" height="200">
                 <path d="M620.8 179.2c12.8 12.8 6.4 32-6.4 44.8-19.2 6.4-38.4 6.4-44.8-12.8-44.8-70.4-128-115.2-217.6-115.2-140.8 0-256 115.2-256 256 0 89.6 44.8 166.4 115.2 217.6 19.2 6.4 19.2 25.6 12.8 38.4-12.8 19.2-32 19.2-44.8 12.8C89.6 563.2 32 460.8 32 352c0-179.2 140.8-320 320-320 108.8 0 211.2 57.6 268.8 147.2zM326.4 332.8l243.2 601.6 83.2-243.2c6.4-19.2 19.2-32 38.4-38.4L934.4 576 326.4 332.8z m25.6-57.6L960 518.4c32 12.8 51.2 51.2 38.4 83.2-6.4 19.2-19.2 32-38.4 38.4l-243.2 83.2L633.6 960c-12.8 32-44.8 51.2-83.2 38.4-19.2-6.4-32-19.2-38.4-38.4L268.8 358.4c-12.8-32 6.4-70.4 38.4-83.2 12.8-6.4 32-6.4 44.8 0z"

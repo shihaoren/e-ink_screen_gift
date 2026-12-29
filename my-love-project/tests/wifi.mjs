@@ -19,7 +19,7 @@ async function check(browser, mobile) {
     cwd: backend,
     windowsHide: true,
     env: {
-      ...process.env, INK_WIFI_WEB_TOKEN: web,
+      ...process.env, INK_LOCAL_MEDIA: '0', INK_WIFI_WEB_TOKEN: web,
       INK_WIFI_DEVICE_TOKEN: device, INK_WIFI_HOTSPOT_SSID: hotspot,
     },
   })
@@ -40,20 +40,29 @@ async function check(browser, mobile) {
     page.setDefaultTimeout(9000)
     const failures = []
     let posts = 0
+    let wifiRequests = 0
     page.on('pageerror', () => failures.push('pageerror'))
+    const font = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort())
     page.on('request', request => {
-      if (!request.url().startsWith(origin + '/') || request.url().includes('?')) failures.push('url')
+      if (font.test(request.url())) return
+      if (!request.url().startsWith(origin + '/') || (request.url().includes('/api/') && request.url().includes('?'))) failures.push('url')
+      if (request.url().includes('/api/wifi/')) wifiRequests++
       if (request.method() === 'POST') posts++
+    })
+    page.on('response', response => {
+      if (response.status() >= 400 && !response.url().includes('/api/wifi/')) failures.push('resource')
     })
     const view = text => page.getByText(text, { exact: true }).waitFor()
     const click = name => page.getByRole('button', { name, exact: true }).click()
+    const follow = name => page.getByRole('link', { name, exact: true }).click()
     const fits = async () => assert.ok(await page.evaluate(() =>
       document.documentElement.scrollWidth <= innerWidth &&
       [...document.querySelectorAll('.steps, .field')].every(el => el.scrollWidth <= el.clientWidth + 1)))
     const screenshot = async name => {
       if (process.env.WIFI_SCREENSHOTS) await page.screenshot({
         path: `node_modules/.tmp/${mobile ? 'mobile' : 'desktop'}-${name}.png`, fullPage: true,
-        mask: [page.locator('input:not(:placeholder-shown)')],
+        mask: [page.locator('.img-male img, .img-female img, .avatar, .user_info img, #md-view img, img[src*="local-media"], input:not(:placeholder-shown)')],
       })
     }
     const pull = () => fetch(origin + '/api/wifi/config', { headers: { Authorization: 'Bearer ' + device } })
@@ -69,7 +78,55 @@ async function check(browser, mobile) {
       await click('验证并继续')
     }
 
-    await page.goto(origin + (mobile ? '/wifi' : '/'))
+    await page.goto(origin + '/')
+    await view('这是我们一起走过的')
+    assert.equal(await page.locator('#code').count(), 0)
+    await fits()
+    await screenshot('home')
+    for (const path of ['/little', '/list', '/about', '/leaving']) {
+      await page.locator('.card-wrap a[href="' + path + '"]').click()
+      await page.locator('#pjax-container > .central').first().waitFor()
+      await fits()
+      await follow('返回首页')
+    }
+    await page.locator('.card-wrap a[href="/inkscreen"]').click()
+    await view('墨水屏内容配置')
+    await page.reload()
+    await view('墨水屏内容配置')
+    await fits()
+    await screenshot('gift')
+    await page.fill('#title', '一份小礼物')
+    await page.fill('#content', '今天也要开心')
+    await click('预览效果')
+    await view('今天也要开心')
+    await fits()
+    await click('返回编辑')
+    assert.equal(await page.inputValue('#title'), '一份小礼物')
+    await page.setInputFiles('input[type=file]', fileURLToPath(new URL('../public/weather/moon_1.png', import.meta.url)))
+    await page.getByAltText('已选照片').waitFor()
+    await click('预览效果')
+    await page.getByAltText('显示图片').waitFor()
+    await fits()
+    await screenshot('preview')
+    await click('返回编辑')
+    await click('相框配网')
+    await view('给相框连上 Wi-Fi')
+    await click('返回礼物')
+    assert.equal(await page.inputValue('#content'), '今天也要开心')
+    await page.getByAltText('已选照片').waitFor()
+    await click('删除图片')
+    await click('相框配网')
+    await view('给相框连上 Wi-Fi')
+    assert.equal(wifiRequests, 0)
+    assert.equal(posts, 0)
+    await page.reload()
+    await view('给相框连上 Wi-Fi')
+    await follow('返回首页')
+    await page.locator('.card-wrap a[href="/inkscreen"]').click()
+    await view('墨水屏内容配置')
+    assert.equal(await page.inputValue('#title'), '')
+    if (mobile) await page.goto(origin + '/wifi')
+    else await click('相框配网')
     await view('给相框连上 Wi-Fi')
     await fits()
     await screenshot('start')
@@ -143,12 +200,20 @@ async function check(browser, mobile) {
     assert.equal(posts, 3)
     assert.ok(await page.evaluate(() => !localStorage.length && !sessionStorage.length))
     await click('完成')
+    await view('墨水屏内容配置')
+    await click('相框配网')
     await login(web)
     await view('上次配网成功')
     await click('完成')
+    await page.fill('#ssid', ssid)
+    await page.fill('#password', password)
+    await click('相框配网')
     assert.equal((await pull()).status, 204)
     await login(web)
     await view('设置家庭 Wi-Fi')
+    assert.ok(await page.inputValue('#ssid') === ssid)
+    assert.ok(await page.inputValue('#password') === password)
+    assert.equal(posts, 3)
     // 模拟填表期间热点接收窗口关闭。旧 connected 不应覆盖等待状态。
     await page.route('**/api/wifi/config', route => route.fulfill({
       status: 409, json: { detail: '设备尚未进入配网' },

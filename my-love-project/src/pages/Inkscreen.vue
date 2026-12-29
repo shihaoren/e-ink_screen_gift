@@ -1,11 +1,5 @@
-<script setup lang="ts">
-import { useRouter } from 'vue-router'
-
-
-</script>
-
 <template>
-  <div class="central">
+  <div class="central gift-page">
     <div class="title">
       <h1>精心的礼物,是爱意的表达</h1>
     </div>

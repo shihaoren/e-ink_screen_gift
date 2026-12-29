@@ -15,9 +15,9 @@ if not exist "node_modules\.bin\vite.cmd" (
 if /i "%~1"=="build" (
     call npm.cmd run build
 ) else (
-    echo Vue 开发页  http://127.0.0.1:5173/wifi
+    echo Vue 默认使用 5173，端口被占用时请用下方 Vite 输出的 Local 地址。
     echo 接口由 8000 端口的 Python 服务提供。按 Ctrl+C 停止开发服务器。
-    call npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+    call npm.cmd run dev -- --host 127.0.0.1 --port 5173
 )
 if errorlevel 1 goto failed
 popd

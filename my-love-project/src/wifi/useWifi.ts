@@ -143,7 +143,7 @@ export function useWifi() {
       if (next.status === 'connected' && next.device_waiting) previousConnection.value = next.id
       // 重试时若 POST 的响应丢失，后续查询首次看到新任务时也应切换编号。
       if (post || (!pending.value && progress[next.status])) attempt.value = next.id
-      if (progress[next.status] || state.value?.id !== next.id || !next.device_waiting) {
+      if (progress[next.status] || (state.value && state.value.id !== next.id) || !next.device_waiting) {
         error.value = password.value = ''
       }
       if (next.device_waiting && !ready.value) error.value = ''

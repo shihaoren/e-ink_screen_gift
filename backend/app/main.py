@@ -1,7 +1,8 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -12,6 +13,28 @@ from .services.wifi import WifiProvisioning
 from .wifi_api import router as wifi_router
 
 WEB_DIR = BACKEND_DIR / "dist" / "wifi"
+# 只映射原站使用的三张本机图片，不挂载 public，也不把私人素材复制到 dist。
+LOCAL_PUBLIC = BACKEND_DIR.parent / "my-love-project" / "public"
+LOCAL_MEDIA = {
+    "left": "avatar/jimmy.jpg",
+    "right": "avatar/fang.jpg",
+    "memory": "photo/Holding Hands.JPG",
+}
+LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+# 仅为 Vue 已知页面提供 history 路由，缺失的 API 和资源仍返回 404。
+WEB_ROUTES = (
+    "/",
+    "/about",
+    "/little",
+    "/list",
+    "/leaving",
+    "/inkscreen",
+    "/inkscreen/edit",
+    "/inkscreen/preview",
+    "/inkscreen/wifi",
+    "/wifi",
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -40,9 +63,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if has_assets:
         app.mount("/assets", StaticFiles(directory=assets))
 
-    @app.get("/", include_in_schema=False)
-    @app.get("/wifi", include_in_schema=False)
-    async def wifi_page():
+    @app.get("/local-media/{slot}", include_in_schema=False)
+    async def local_image(slot: str, request: Request):
+        if slot not in LOCAL_MEDIA:
+            raise HTTPException(404)
+        headers = {"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"}
+        path = LOCAL_PUBLIC / LOCAL_MEDIA[slot]
+        if (
+            os.getenv("INK_LOCAL_MEDIA") != "1"
+            or request.client is None
+            or request.client.host not in LOOPBACK
+            or request.url.hostname not in LOOPBACK
+            or not path.is_file()
+        ):
+            return Response(status_code=204, headers=headers)
+        return FileResponse(path, headers=headers)
+
+    async def site_page():
         index = WEB_DIR / "index.html"
         if not has_assets or not index.is_file():
             raise HTTPException(503, "请先在 my-love-project 运行 npm run build 并重启服务")
@@ -52,10 +89,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "Cache-Control": "no-store",
                 "Content-Security-Policy": (
                     "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
+                    "style-src 'self' https://fonts.googleapis.com; "
+                    "font-src 'self' data: https://fonts.gstatic.com; "
                     "base-uri 'none'; form-action 'none'"
                 ),
             },
         )
+
+    for path in WEB_ROUTES:
+        app.add_api_route(path, site_page, methods=["GET"], include_in_schema=False)
 
     return app
 

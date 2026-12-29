@@ -1,15 +1,8 @@
-import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import type {InkScreen} from "@/Interface/InkScreen.ts";
+import type { InkScreen } from '@/Interface/InkScreen'
 
 export const useInkStore = defineStore('ink', {
   state: () => ({
-    inkScreenData: null as InkScreen | null
+    inkScreenData: {} as InkScreen,
   }),
-  actions: {
-    setData(data: InkScreen) {
-      this.inkScreenData = data
-    }
-  },
-  persist: true
 })

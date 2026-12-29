@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fallbackImage } from "@/assets/localMedia"
 
 </script>
 
@@ -6,7 +7,7 @@
   <div class="header-wrap">
     <div class="header">
       <div class="logo">
-        <h1><router-link class="alogo" to="/">dudu v5.2.0</router-link></h1>
+        <h1><router-link class="alogo" to="/" aria-label="返回首页">dudu v5.2.0</router-link></h1>
       </div>
       <div class="word">
         <span class="wenan">喜欢花 喜欢浪漫 喜欢你~</span>
@@ -20,14 +21,14 @@
         <div
             class="middle animated fadeInDown ">
           <div class="img-male">
-            <img src="/avatar/jimmy.jpg" draggable="false" alt=""/>
+            <img :src="'/local-media/left'" @error="fallbackImage" draggable="false" alt=""/>
             <span>dudu</span>
           </div>
           <div class="love-icon">
-            <img src="/style/img/like.svg" draggable="false" alt=""/>
+            <img src="../../public/style/img/like.svg" draggable="false" alt=""/>
           </div>
           <div class="img-female">
-            <img src="/avatar/fang.jpg" draggable="false" alt="">
+            <img :src="'/local-media/right'" @error="fallbackImage" draggable="false" alt="">
             <span>beiyi</span>
           </div>
         </div>

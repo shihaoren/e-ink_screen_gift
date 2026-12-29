@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fallbackImage } from "@/assets/localMedia"
 
 </script>
 
@@ -25,7 +26,7 @@
           <div class="line-top"></div>
           <div id="md-view" class="file">
             <hr>
-            <img alt="" src="/photo/Holding%20Hands.JPG">
+            <img alt="" :src="'/local-media/memory'" @error="fallbackImage">
             <hr>
           </div>
 

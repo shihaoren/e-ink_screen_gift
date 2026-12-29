@@ -1,11 +1,27 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useWifi } from './useWifi'
 
 const {
   code, ssid, password, state, error, offline, submitting, checking,
   pending, ready, success, currentResult, refresh, submit, logout,
 } = useWifi()
+const router = useRouter()
+const route = useRoute()
+const active = computed(() => route.name === 'inkscreen-wifi')
+const wifiConfig = reactive({ ssid, password })
+function open() {
+  router.push({ name: 'inkscreen-wifi' })
+}
+watch(active, value => {
+  if (!value) logout()
+})
+
+function leave() {
+  router.replace('/inkscreen/edit')
+}
+
 const help = ref<HTMLDialogElement>()
 const reveal = ref(false)
 const steps = ['验证身份', '设置 Wi-Fi', '连接结果']
@@ -27,26 +43,17 @@ const failure = computed(() => {
 </script>
 
 <template>
-  <header>
-    <div class="bar">
-      <div class="brand"><img src="./cat.svg" alt="" />dudu 的小站</div>
-      <button class="help" @click="help?.showModal()">
+  <slot v-if="!active" :wifiConfig="wifiConfig" :open="open" />
+  <div v-else class="wifi">
+    <div class="help-row">
+      <button type="button" class="help" @click="leave">返回礼物</button>
+      <button type="button" class="help" @click="help?.showModal()">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="9.5" />
           <path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .8-1 1.7M12 17h.01" />
         </svg>
         配网帮助
       </button>
-    </div>
-  </header>
-
-  <main>
-    <div class="cover" aria-hidden="true">
-      <svg viewBox="0 0 800 42" preserveAspectRatio="none">
-        <path fill="#ffffff80" d="M0 7Q160 50 383 16T800 12V42H0Z" />
-        <path fill="#ffffffb0" d="M0 13Q130 -6 371 20T800 6V42H0Z" />
-        <path fill="white" d="M0 22Q175 42 393 20T800 24V42H0Z" />
-      </svg>
     </div>
     <section>
       <ol class="steps" aria-label="配网进度">
@@ -62,21 +69,21 @@ const failure = computed(() => {
 
       <div aria-live="polite">
         <template v-if="!state">
-          <h1>给相框连上 Wi-Fi</h1>
+          <h2>给相框连上 Wi-Fi</h2>
           <p>请先输入送礼人提供的网页配网码。</p>
         </template>
         <template v-else-if="pending">
           <div class="spinner" aria-hidden="true"></div>
-          <h1>{{ pending }}</h1>
+          <h2>{{ pending }}</h2>
           <p>请保持手机热点开启，等待相框确认连接。</p>
         </template>
         <template v-else-if="success">
-          <h1>{{ currentResult ? '连接成功' : '上次配网成功' }}</h1>
+          <h2>{{ currentResult ? '连接成功' : '上次配网成功' }}</h2>
           <p v-if="currentResult">相框已连上家庭 Wi-Fi，可以关闭手机热点了。</p>
           <p v-else>如需重新配网，请开启手机热点，等待相框上线。</p>
         </template>
         <template v-else>
-          <h1>{{ ready ? '设置家庭 Wi-Fi' : '等待相框上线' }}</h1>
+          <h2>{{ ready ? '设置家庭 Wi-Fi' : '等待相框上线' }}</h2>
           <p v-if="failure" class="warning">{{ failure }}</p>
           <p v-if="ready">相框已就绪，请填写家里的 2.4 GHz 网络。</p>
           <p v-else>按相框提示设置手机热点的名称和密码，开启 2.4 GHz 热点，并让手机靠近相框。</p>
@@ -137,14 +144,13 @@ const failure = computed(() => {
               :disabled="checking" @click="refresh">
         {{ checking ? '正在检查…' : '重新检查' }}
       </button>
-      <button v-if="state" :class="success ? 'primary' : 'exit'" @click="logout">
+      <button v-if="state" :class="success ? 'primary' : 'exit'" @click="leave">
         {{ success ? '完成' : '退出配网' }}
       </button>
     </section>
-  </main>
-  <footer>喜欢花，喜欢浪漫，喜欢你 <span>♥</span></footer>
+  </div>
 
-  <dialog ref="help" aria-labelledby="help-title">
+  <dialog v-if="active" ref="help" aria-labelledby="help-title">
     <h2 id="help-title">怎样给相框配网？</h2>
     <ol>
       <li><strong>验证身份</strong>请向送礼人索取网页配网码。它与手机热点密码、家庭 Wi-Fi 密码分别使用。</li>
@@ -155,3 +161,5 @@ const failure = computed(() => {
     <button class="primary" @click="help?.close()">知道了</button>
   </dialog>
 </template>
+
+<style scoped src="./wifi.css"></style>

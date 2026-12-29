@@ -1,0 +1,22 @@
+/* 仅在原版固定宽度超出可用空间时收窄。 */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .gift-page .row .gift-editor { max-width: 100%; }
+}
+
+.gift-page .gift-preview #captureArea { max-width: 100%; }
+.gift-page .gift-preview .text-section { min-width: 0; overflow: auto; }
+#md-view img { max-width: 100%; height: auto; }
+
+@media (max-width: 580px) {
+  .gift-page .gift-preview .calendar-section,
+  .gift-page .gift-preview .text-section { min-width: 0; padding: 8px; }
+  .gift-page .gift-preview .weather-icons { gap: 6px; }
+  .gift-page .gift-preview .sun-icon { width: min(12vw, 60px); height: auto; }
+  .gift-page .gift-preview .month { font-size: 18px; }
+  .gift-page .gift-preview .day { font-size: 48px; }
+  .gift-page .gift-preview .date-info { font-size: 12px; }
+}
+
+@media (max-width: 375px) {
+  .time b { font-size: 1.5rem; letter-spacing: 0; }
+}

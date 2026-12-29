@@ -2,7 +2,6 @@
 
 import Banner from "@/components/Banner.vue";
 import Header from "@/components/Header.vue";
-import Body from "@/components/Body.vue";
 </script>
 
 <template>
