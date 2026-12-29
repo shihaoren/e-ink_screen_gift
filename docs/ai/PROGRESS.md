@@ -1,5 +1,19 @@
 # 开发进度
 
+## 2026-12-29 · Windows 启动脚本
+
+- 在 `main` 的 `0b49e63` 及前述未提交配网页基础上新增根目录 `start.cmd`、`start-python.cmd`、`start-vue.cmd`，更新根目录与两端 README。未改配网业务和固件，未暂存、提交或推送。
+- 从 `docs/` 运行 `..\start.cmd`，Vue 类型检查及构建通过，复用已运行的 Python，`/wifi` 返回 200，已有 `.env` 修改时间未变。单独运行 `..\start-vue.cmd`，验证 5173 开发页、健康检查代理和无令牌请求 401。已关闭测试 Vite，原 8000 服务保持运行。
+- 在含空格的临时目录中复制后端源码、锁文件与 Python 启动脚本，仅将副本端口换为 18293。用本机 uv 缓存验证无环境和配置时首次启动，自动创建虚拟环境、随机配置与 SQLite，健康检查和授权查询通过。未在全新电脑验证联网安装。换机按[启动配网页](../../README.md#启动配网页)操作。
+
+## 2026-12-29 · M2 Vue 配网与同源运行
+
+- 根仓库 `main`，开始时 HEAD 为 `0b49e63`（已含上一阶段配网代码），与本地 `origin/main` 引用一致，未联网核实远端。开始前工作区干净，本轮修改尚未暂存、提交或推送。未改固件和旧图文组件。
+- `my-love-project/src/wifi/Wifi.vue` 与 `useWifi.ts` 接入网页验证、设备等待、家庭网络提交、进度、失败重试和退出。沿用猫咪封面、波浪边、方格与绿色按钮。`vite.config.ts` 隔离旧入口与 public 私人素材。`backend/app/main.py` 在 `/`、`/wifi` 提供页面，只挂载 `backend/dist/wifi/assets/`。接口与数据库结构不变。
+- 本机 Node 26.15.1，按 npm 锁安装，新增开发依赖 playwright-core。`npm run build` 通过（含 Vue 类型检查）。`npm run test:wifi` 用 `tests/wifi.mjs` 与 `backend/tests/serve_wifi.py` 启动独立本机 FastAPI 服务，无头 Chrome 1440 × 900、390 × 844 均通过，另查 320 宽布局。覆盖错误令牌、等待设备、UTF-8 长度、热点同名、失败重试、成功、旧任务和 409。模拟重试时 POST 响应丢失曾误标为上次成功，已修复重新查询时的编号更新，复测通过且未重发。Vite 开发入口、封面和 API 代理另用 360 宽验证通过。
+- 在 `backend/` 执行 `.venv/Scripts/python.exe -m pytest -o faulthandler_timeout=10`，10 项通过，保留 Starlette 对 httpx 的 1 条弃用警告。新增 `tests/test_web.py` 覆盖静态路由、缺少构建和 API 隔离。Ruff 检查和格式检查通过。Git 原有 Vue 文件为 CRLF，按 `git -c core.whitespace=cr-at-eol diff --check` 核对。
+- 本机已按[启动步骤](../../README.md#启动配网页)生成只供本机使用的随机测试配置，启动单进程 Uvicorn，验证网页、健康检查、401 和已授权状态查询。验证时未接设备，状态为 `idle`。测试配置、数据库、截图和构建产物均忽略，换机需重建。未部署公网、未接实物。下一步核实域名、证书与正式配置，完成屏幕引导图、板级构建和真实手机热点测试。
+
 ## 2026-12-22 · M2 Python 配网 API
 
 - 在 `backend/app/wifi_api.py` 增加网页提交与查状态、ESP32 拉取与上报。固件原有路径、字段与成功状态码兼容。网页与设备分令牌，配置响应固定长度且不可缓存。`backend/app/services/wifi.py` 在进程内保存短期候选，SQLite 仅存递增编号、状态、原因和时限。
