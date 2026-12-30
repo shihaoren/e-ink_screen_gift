@@ -17,6 +17,12 @@
     background-size: cover !important;
 }
 
+/* 原站没有 DOCTYPE。标准模式下去除行内图片基线给头像和波浪额外留下的空隙。 */
+.bg-img img,
+.bg-img .waves {
+    vertical-align: middle;
+}
+
 .wenan {
     color: rgb(97 97 97);
     transition: all 0.2s linear;

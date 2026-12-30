@@ -1,10 +1,22 @@
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from .database import read_version
+from .preview_api import preview
+from .publish_api import PublishRoute
+from .publish_api import router as publish_router
 
 router = APIRouter(prefix="/api/v1")
+router.include_router(publish_router)
+router.add_api_route(
+    "/preview",
+    preview,
+    methods=["POST"],
+    response_class=Response,
+    route_class_override=PublishRoute,
+    responses={200: {"content": {"image/png": {}}}},
+)
 
 
 @router.get("/health")

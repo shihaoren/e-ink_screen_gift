@@ -1,517 +1,402 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useInkStore } from '@/stores/Ink'
-
+import photoIllustration from '@/assets/gift-photo.svg'
 import Wifi from '@/wifi/Wifi.vue'
 
 const router = useRouter()
+const route = useRoute()
+const configuring = computed(() => route.name === 'inkscreen-wifi')
 const inkScreen = useInkStore().inkScreenData
 const fileInput = ref<HTMLInputElement>()
 const error = ref('')
 const reading = ref(false)
+const dragging = ref(false)
+const characterCount = computed(() => Array.from(inkScreen.text ?? '').length)
+let reader: FileReader | undefined
 
-function handleImageUpload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  input.value = ''
-  if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+function selectPhoto(file?: File) {
+  dragging.value = false
+  if (!file || reading.value) return
+  if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
     error.value = '请选择不超过 5 MB 的 JPG 或 PNG 图片。'
     return
   }
 
   error.value = ''
   reading.value = true
-  const reader = new FileReader()
-  reader.onload = () => { inkScreen.img = String(reader.result) }
-  reader.onerror = () => { error.value = '图片读取失败，请重新选择。' }
-  reader.onloadend = () => { reading.value = false }
-  reader.readAsDataURL(file)
+  const next = new FileReader()
+  reader = next
+  next.onload = async () => {
+    const photo = new Image()
+    photo.src = String(next.result)
+    try {
+      await photo.decode()
+      if (reader === next) inkScreen.img = photo.src
+    } catch {
+      error.value = '照片读取失败，请重新选择。'
+    } finally {
+      reading.value = false
+    }
+  }
+  next.onerror = () => {
+    error.value = '照片读取失败，请重新选择。'
+    reading.value = false
+  }
+  next.readAsDataURL(file)
 }
 
-function triggerImageUpload() {
-  if (!reading.value) fileInput.value?.click()
+function handleImageUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  selectPhoto(input.files?.[0])
+  input.value = ''
 }
 
 function removeImage() {
   inkScreen.img = undefined
+  error.value = ''
 }
 
 function goPreview() {
+  if (reading.value) return
   if (!inkScreen.title?.trim() && !inkScreen.text?.trim() && !inkScreen.img) {
     error.value = '先选一张照片，或写下标题、正文。'
     return
   }
   router.push({ name: 'inkscreen-preview' })
 }
+
+onBeforeUnmount(() => {
+  reader?.abort()
+  reader = undefined
+})
 </script>
 
 <template>
-  <div class="container gift-editor" @input="error = ''">
-
-    <!-- WiFi配置卡片 -->
-    <div class="config-card wifi-card" id="wifi-card">
-      <div class="card-header">
-        <div class="header-icon wifi-icon">📶</div>
-        <div class="header-content">
-          <h2 class="card-title">WiFi网络配置</h2>
-          <p class="card-description">设置设备的网络连接信息</p>
-        </div>
-      </div>
-
-      <Wifi v-slot="{ wifiConfig, open }">
-        <form class="form-content" autocomplete="off" @submit.prevent="open">
-          <div class="input-group">
-            <label for="ssid" class="input-label">网络名称(SSID)</label>
-            <input
-                id="ssid" autocapitalize="off" spellcheck="false"
-                type="text"
-                class="form-input"
-                placeholder="请输入WiFi网络名称"
-                v-model="wifiConfig.ssid"
-            />
-          </div>
-
-          <div class="input-group">
-            <label for="password" class="input-label">网络密码</label>
-            <input
-                id="password" autocomplete="new-password"
-                type="password"
-                class="form-input"
-                placeholder="请输入WiFi密码"
-                v-model="wifiConfig.password"
-            />
-          </div>
-
-          <div class="device-info">
-            <span class="device-label">设备ID:</span>
-            <span class="device-id">love-num-01</span>
-          </div>
-
-          <div class="button-group">
-            <button type="submit" class="btn btn-primary" aria-label="相框配网">
-              <span class="btn-icon" aria-hidden="true">🔗</span>
-              连接网络
+  <div class="gift-editor">
+    <form v-if="!configuring" class="editor-sheet" @submit.prevent="goPreview" @input="error = ''">
+      <div class="composition">
+        <section class="photo-field" aria-labelledby="photo-label">
+          <h2 id="photo-label">礼物照片 <small>可选</small></h2>
+          <input ref="fileInput" type="file" accept="image/jpeg,image/png" hidden @change="handleImageUpload" />
+          <div class="photo-area" :class="{ dragging }" :aria-busy="reading"
+               @dragover.prevent="dragging = true" @dragleave="dragging = false"
+               @drop.prevent="selectPhoto($event.dataTransfer?.files[0])">
+            <button v-if="!inkScreen.img" type="button" class="choose-photo" :disabled="reading"
+                    aria-label="选择照片" @click="fileInput?.click()">
+              <img class="illustration" :src="photoIllustration" alt="" draggable="false" />
+              <strong>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                {{ reading ? '正在读取…' : dragging ? '松开添加照片' : '选择照片' }}
+              </strong>
+              <span class="photo-hint"><span class="drag-hint">支持拖放 · </span>JPG / PNG · 最大 5 MB</span>
             </button>
+            <template v-else>
+              <img :src="inkScreen.img" alt="已选照片" class="photo" draggable="false" />
+              <div class="photo-actions">
+                <button type="button" :disabled="reading" @click="fileInput?.click()">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 7h17l-4-4m5 14H4l4 4"/>
+                  </svg>
+                  更换
+                </button>
+                <button type="button" aria-label="删除图片" :disabled="reading" @click="removeImage">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>
+                  </svg>
+                  移除
+                </button>
+              </div>
+            </template>
           </div>
-        </form>
+        </section>
+
+        <div class="writing">
+          <div>
+            <label for="title">标题</label>
+            <input id="title" v-model="inkScreen.title" type="text" autocomplete="off"
+                   placeholder="给今天的你" />
+          </div>
+          <div class="message-field">
+            <label for="content">想说的话 <small>{{ characterCount }} 字</small></label>
+            <textarea id="content" v-model="inkScreen.text" rows="4"
+                      placeholder="写一段想让对方看到的话…"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <p v-if="error" class="problem" role="alert">{{ error }}</p>
+      <div class="editor-footer">
+        <div class="note">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5Z"/>
+            <path d="m8.5 11.5 2.5 2.6 4.8-5"/>
+          </svg>
+          <span>图文仅发送到本站生成预览，相框发布暂未开放。</span>
+        </div>
+        <button type="submit" class="next" aria-label="预览效果" :disabled="reading">
+          预览效果
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <div id="wifi-card" :class="{ 'network-setup': configuring }">
+      <Wifi v-slot="{ open }">
+        <button type="button" class="network-link" aria-label="相框配网" aria-describedby="wifi-tip" @click="open">
+          <span class="network-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 8q10-9 20 0M5 12q7-6 14 0m-11 4q4-4 8 0"/>
+              <circle cx="12" cy="19" r="1" fill="currentColor"/>
+            </svg>
+          </span>
+          <span class="network-copy">
+            <strong>相框配网</strong>
+            <span id="wifi-tip">首次使用或更换 Wi-Fi 时设置，预览可跳过。</span>
+          </span>
+          <span class="network-action">
+            连接网络
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </span>
+        </button>
       </Wifi>
-    </div>
-
-    <!-- 墨水屏配置卡片 -->
-    <div class="config-card inkscreen-card">
-      <div class="card-header">
-        <div class="header-icon screen-icon">🖥️</div>
-        <div class="header-content">
-          <h2 class="card-title">墨水屏内容配置</h2>
-          <p class="card-description">自定义您的显示内容</p>
-        </div>
-      </div>
-
-      <div class="form-content">
-        <!-- 图片选择区域 -->
-        <div class="upload-section">
-          <label class="input-label">显示图片</label>
-          <div class="image-upload-area" role="button" tabindex="0" @keydown.enter.prevent="triggerImageUpload" @keydown.space.prevent="triggerImageUpload" @click="triggerImageUpload" v-if="!inkScreen.img">
-            <div class="upload-placeholder">
-              <div class="upload-icon">📷</div>
-              <p class="upload-text">点击选择图片</p>
-              <p class="upload-hint">支持 JPG, PNG 格式，最大 5MB</p>
-            </div>
-          </div>
-
-          <!-- 图片预览 -->
-          <div class="image-preview" v-if="inkScreen.img">
-            <img :src="inkScreen.img" alt="已选照片" class="preview-img">
-            <div class="image-actions">
-              <button class="btn-icon-small btn-change" @click="triggerImageUpload">
-                🔄 更换
-              </button>
-              <button class="btn-icon-small btn-remove" aria-label="删除图片" @click="removeImage">
-                🗑️删除
-              </button>
-            </div>
-          </div>
-          <input
-              ref="fileInput"
-              type="file"
-              accept="image/jpeg,image/png"
-              @change="handleImageUpload"
-              hidden
-          />
-        </div>
-        <div class="input-group">
-          <label for="title" class="input-label">显示标题</label>
-          <input
-              id="title"
-              type="text"
-              class="form-input"
-              placeholder="请输入标题内容"
-              v-model="inkScreen.title"
-          />
-        </div>
-
-        <div class="input-group">
-          <label for="content" class="input-label">正文内容</label>
-          <textarea
-              id="content"
-              class="form-textarea"
-              rows="4"
-              placeholder="请输入正文内容"
-              v-model="inkScreen.text"
-          ></textarea>
-        </div>
-
-        <p v-if="error" role="alert">{{ error }}</p>
-        <div class="button-group">
-          <button type="button" class="btn btn-secondary" aria-label="预览效果" :disabled="reading" @click="goPreview">
-            <span class="btn-icon">👁️</span>
-            预览效果
-          </button>
-        </div>
-      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-* {
-  box-sizing: border-box;
+.gift-editor, .gift-editor * { box-sizing: border-box; }
+.gift-editor {
+  width: 100%;
+  min-width: 0;
+  font: 15px/1.6 var(--sans);
 }
-
-.container {
-  max-width: 1800px;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-  background: linear-gradient(135deg, #ffffff 0%, #ffffff 100%);
-  min-height: 100vh;
-  width: 1000px;
-  border-radius: 2rem;
+.editor-sheet, .network-setup, .network-link {
+  width: 100%;
+  border-radius: 24px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
-
-.page-header {
-  text-align: center;
-  margin-bottom: 3rem;
-  color: #020202;
+.editor-sheet, .network-setup { padding: clamp(22px, 3.5vw, 36px); }
+.composition {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  gap: clamp(24px, 4vw, 44px);
 }
-
-.page-title {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+.photo-field, .writing, .message-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
-
-.page-subtitle {
-  font-size: 1.1rem;
-  opacity: 0.9;
-  margin: 0;
+.writing { gap: 22px; }
+.message-field { flex: 1; }
+h2, label, .network-copy strong {
+  font: 700 18px/1.5 var(--serif);
+  letter-spacing: .05em;
 }
-
-.config-card {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  border-radius: 2rem;
-  padding: 2rem;
-  margin-bottom: 2rem;
-  box-shadow: 0 20px 40px rgba(0,0,0,0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  transition: all 0.3s ease;
-}
-
-.config-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 25px 50px rgba(0,0,0,0.15);
-}
-
-.card-header {
+h2, label {
   display: flex;
   align-items: center;
-  margin-bottom: 2rem;
-  padding-bottom: 1rem;
-  border-bottom: 2px solid rgba(102, 126, 234, 0.1);
+  gap: 9px;
+  margin-bottom: 10px;
 }
-
-.header-icon {
-  font-size: 2.5rem;
-  margin-right: 1rem;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
+small {
+  color: var(--muted);
+  font: 400 13px/1.5 var(--sans);
+  letter-spacing: 0;
+}
+label small { margin-left: auto; font-variant-numeric: tabular-nums; }
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  transition: background-color .18s, box-shadow .18s;
+}
+button:focus-visible {
+  outline: 3px solid #22947d;
+  outline-offset: 3px;
+}
+button:disabled { cursor: wait; }
+svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  fill: none;
+}
+.photo-area {
+  flex: 1;
+  display: grid;
+  position: relative;
+  border-radius: 17px;
+  background: #f4fafb;
+  min-height: 250px;
+}
+.choose-photo {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-
-.wifi-icon {
-  background: linear-gradient(135deg, #4CAF50, #45a049);
-}
-
-.screen-icon {
-  background: linear-gradient(135deg, #2196F3, #1976D2);
-}
-
-.header-content {
-  flex: 1;
-}
-
-.card-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  margin: 0 0 0.25rem 0;
-  color: #333;
-}
-
-.card-description {
-  color: #666;
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.form-content {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.input-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.input-label {
-  font-weight: 600;
-  color: #555;
-  font-size: 0.95rem;
-}
-
-.form-input, .form-textarea {
-  padding: 1rem 1.25rem;
-  border: 2px solid #e1e8ed;
-  border-radius: 1rem;
-  font-size: 1rem;
-  transition: all 0.3s ease;
-  background: rgba(255, 255, 255, 0.8);
-  font-family: inherit;
-}
-
-.form-input:focus, .form-textarea:focus {
-  outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-  background: white;
-}
-
-.form-textarea {
-  resize: vertical;
-  min-height: 100px;
-}
-
-.device-info {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 1rem;
-  background: rgba(102, 126, 234, 0.05);
-  border-radius: 1rem;
-  border-left: 4px solid #667eea;
-}
-
-.device-label {
-  font-weight: 600;
-  color: #555;
-}
-
-.device-id {
-  font-family: 'Courier New', monospace;
-  background: rgba(102, 126, 234, 0.1);
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.5rem;
-  font-size: 0.9rem;
-}
-
-.upload-section {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.image-upload-area {
-  border: 3px dashed #ddd;
-  border-radius: 1rem;
-  padding: 3rem 2rem;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  background: rgba(248, 249, 250, 0.8);
-}
-
-.image-upload-area:hover {
-  border-color: #667eea;
-  background: rgba(102, 126, 234, 0.05);
-  transform: translateY(-2px);
-}
-
-.upload-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.upload-icon {
-  font-size: 3rem;
-  margin-bottom: 0.5rem;
-}
-
-.upload-text {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #333;
-  margin: 0;
-}
-
-.upload-hint {
-  color: #666;
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.image-preview {
-  position: relative;
-  border-radius: 1rem;
-  overflow: hidden;
-  box-shadow: 0 8px 16px rgba(0,0,0,0.1);
-}
-
-.preview-img {
   width: 100%;
+  border-radius: inherit;
+  border: 1.5px dashed #a5cbd1;
+  background: linear-gradient(155deg, #f2fafc, #eff9f6);
+  padding: 18px;
+}
+.choose-photo > * { pointer-events: none; }
+.illustration {
+  width: min(195px, 80%);
   height: auto;
-  max-height: 300px;
-  object-fit: cover;
-  display: block;
+  margin-bottom: 10px;
+  transition: transform .25s ease;
 }
-
-.image-actions {
+.choose-photo strong, .network-action, .photo-actions button, .next, .note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.choose-photo strong { font-size: 17px; color: var(--accent); }
+.choose-photo strong svg { width: 17px; stroke-width: 2.2; }
+.photo-hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.drag-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .drag-hint { display: inline; }
+}
+.photo {
+  width: 100%;
+  height: 100%;
   position: absolute;
-  top: 1rem;
-  right: 1rem;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.photo-actions {
   display: flex;
-  gap: 0.5rem;
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  gap: 8px;
 }
-
-.btn-icon-small {
-  padding: 0.5rem 1rem;
-  border: none;
-  border-radius: 0.5rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  backdrop-filter: blur(10px);
+.photo-actions button {
+  background: #142f39d9;
+  color: #fff;
+  font-size: 14px;
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 0 14px;
 }
-
-.btn-change {
-  background: rgba(33, 150, 243, 0.9);
-  color: white;
+.photo-actions svg { width: 16px; }
+.dragging { outline: 3px solid var(--accent); outline-offset: 3px; }
+.dragging > * { pointer-events: none; }
+input[type="text"], textarea {
+  width: 100%;
+  display: block;
+  border: 1px solid #cfdddd;
+  border-radius: 13px;
+  padding: 12px 16px;
+  background: #fcfefd;
+  font: 400 16px/1.65 var(--sans);
+  color: var(--ink);
+  transition: border-color .18s, box-shadow .18s;
 }
-
-.btn-change:hover {
-  background: rgba(25, 118, 210, 0.95);
-  transform: scale(1.05);
+textarea { flex: 1; resize: vertical; min-height: 134px; }
+input::placeholder, textarea::placeholder { color: #75858c; }
+input:focus, textarea:focus {
+  border-color: #33987e;
+  background: #fff;
+  box-shadow: 0 0 0 3px #21987318;
 }
-
-.btn-remove {
-  background: rgba(244, 67, 54, 0.9);
-  color: white;
-}
-
-.btn-remove:hover {
-  background: rgba(211, 47, 47, 0.95);
-  transform: scale(1.05);
-}
-
-.button-group {
-  display: flex;
-  justify-content: flex-end;
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.btn {
+.editor-footer {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 1rem 2rem;
-  border: none;
-  border-radius: 1rem;
-  font-size: 1.1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+  justify-content: space-between;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 26px;
 }
-
-.btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+.note {
+  font-size: 13px;
+  gap: 8px;
+  color: var(--muted);
 }
-
-.btn-primary {
-  background: linear-gradient(135deg, #4CAF50, #45a049);
+.note svg { width: 17px; color: #4a9381; }
+.problem { color: #ad433d; margin-top: 16px; font-size: 15px; }
+.next {
+  flex: none;
+  gap: 14px;
+  min-height: 50px;
+  padding: 0 32px;
   color: white;
+  border-radius: 14px;
+  background: var(--accent);
+  box-shadow: 0 5px 12px #11795f21;
+  font: 700 17px/1.5 var(--serif);
 }
-
-.btn-secondary {
-  background: linear-gradient(135deg, #2196F3, #1976D2);
-  color: white;
+.network-link {
+  margin-top: 18px;
+  padding: 19px clamp(22px, 3.5vw, 36px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  border-radius: 20px;
 }
-
-.btn-icon {
-  font-size: 1.2rem;
+.network-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: #e3f3ff;
+  color: #2886c4;
 }
-
-@media (max-width: 768px) {
-  .container {
-    padding: 1rem 0.5rem;
-    max-width: 800px;
-    width: 100%;
-  }
-
-  .config-card {
-    padding: 1.5rem;
-    border-radius: 1.5rem;
-  }
-
-  .page-title {
-    font-size: 2rem;
-  }
-
-  .card-header {
-    flex-direction: column;
-    text-align: center;
-    gap: 1rem;
-  }
-
-  .header-icon {
-    margin-right: 0;
-  }
-
-  .button-group {
-    justify-content: center;
-  }
-
-  .btn {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .image-actions {
-    position: static;
-    margin-top: 1rem;
-    justify-content: center;
-  }
+.network-icon svg { width: 26px; height: 26px; }
+.network-copy { display: grid; gap: 3px; }
+.network-copy strong { font-size: 17px; }
+#wifi-tip { color: var(--muted); font-size: 14px; }
+.network-action { flex: none; margin-left: auto; color: var(--accent); font-weight: 600; }
+.network-action svg { width: 16px; }
+@media (hover: hover) {
+  .next:hover { background: #0a684f; }
+  .network-link:hover { background: #f7fcfb; }
+  .choose-photo:hover { border-color: var(--accent); }
+  .photo-actions button:hover { background: #142f39; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .choose-photo:hover .illustration { transform: translateY(-3px) rotate(-3deg); }
+}
+@media (max-width: 700px) {
+  .editor-sheet, .network-setup { padding: 18px; border-radius: 19px; }
+  .composition { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .writing { gap: 16px; }
+  h2, label { font-size: 16px; margin-bottom: 7px; }
+  .photo-area { min-height: 174px; }
+  .choose-photo { padding: 10px; }
+  .illustration { width: 140px; margin-bottom: 4px; }
+  .choose-photo strong { font-size: 16px; }
+  .photo-hint { font-size: 12px; }
+  input[type="text"], textarea { padding: 10px 12px; }
+  textarea { min-height: 112px; }
+  .editor-footer { margin-top: 18px; padding-top: 14px; flex-direction: column; gap: 12px; }
+  .next { width: 100%; min-height: 46px; font-size: 16px; }
+  .note { font-size: 12px; align-self: flex-start; }
+  .network-link { margin-top: 14px; border-radius: 17px; padding: 15px; gap: 11px; }
+  .network-icon { width: 38px; height: 38px; border-radius: 13px; }
+  .network-action { gap: 2px; font-size: 14px; }
+  .network-copy strong { font-size: 16px; }
+  #wifi-tip { font-size: 12px; }
+}
+@media (max-width: 370px) {
+  .network-icon { display: none; }
 }
 </style>

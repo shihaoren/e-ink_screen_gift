@@ -9,6 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from .api import router
 from .config import BACKEND_DIR, Settings
 from .database import initialize
+from .services.calendar import CalendarService
+from .services.publishing import Publishing
 from .services.wifi import WifiProvisioning
 from .wifi_api import router as wifi_router
 
@@ -44,13 +46,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         initialize(config.database)
         app.state.settings = config
+        app.state.calendar = CalendarService(config)
+        publishing = Publishing.from_settings(config)
+        app.state.publishing = publishing
         wifi = WifiProvisioning.from_settings(config)
         app.state.wifi = wifi
-        cleanup = asyncio.create_task(wifi.clear_expired_configurations()) if wifi else None
+
+        async def expire_previews(service: Publishing):
+            while True:
+                await asyncio.sleep(30)
+                service.cache.expire()
+
+        cleanups = []
+        if wifi:
+            cleanups.append(asyncio.create_task(wifi.clear_expired_configurations()))
+        if publishing:
+            cleanups.append(asyncio.create_task(expire_previews(publishing)))
         try:
             yield
         finally:
-            if cleanup is not None:
+            for cleanup in cleanups:
                 cleanup.cancel()
                 with suppress(asyncio.CancelledError):
                     await cleanup

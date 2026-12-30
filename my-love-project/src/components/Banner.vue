@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { fallbackImage } from "@/assets/localMedia"
-
+import { fallbackImage } from '@/assets/localMedia'
+import heart from '../../public/style/img/like.svg'
 </script>
 
 <template>
@@ -25,7 +25,7 @@ import { fallbackImage } from "@/assets/localMedia"
             <span>dudu</span>
           </div>
           <div class="love-icon">
-            <img src="../../public/style/img/like.svg" draggable="false" alt=""/>
+            <img :src="heart" draggable="false" alt=""/>
           </div>
           <div class="img-female">
             <img :src="'/local-media/right'" @error="fallbackImage" draggable="false" alt="">

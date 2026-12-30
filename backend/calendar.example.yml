@@ -1,0 +1,16 @@
+# 复制为 calendar.local.yml 后编辑。密钥只放在 .env，禁止写入此文件。
+# 填城市名或加引号的城市 ID，例如 "苏州"。留空时不请求天气。
+city: ""
+
+# 启用条目时把 [] 去掉，并去掉下方示例的注释符。名称限 1–8 个字符。
+# 完整日期只在当天生效，优先于每年重复的 MM-DD。同级取第一条。
+special_dates: []
+  # - name: "生日快乐"
+  #   type: birthday
+  #   date: "05-20"
+  # - name: "恋爱纪念日"
+  #   type: anniversary
+  #   date: "06-18"
+  # - name: "特别的一天"
+  #   type: custom
+  #   date: "2027-01-01"

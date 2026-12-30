@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useInkStore } from '@/stores/Ink'
 import { Lunar, SolarUtil } from 'lunar-typescript'
 import weatherIcon from '../../public/weather/未知.png'
@@ -9,6 +10,74 @@ import moon1 from '../../public/weather/moon_1.png'
 import moon2 from '../../public/weather/moon_2.png'
 
 const inkScreen = useInkStore().inkScreenData
+const router = useRouter()
+const hasDraft = Boolean(inkScreen.img || inkScreen.title?.trim() || inkScreen.text?.trim())
+const status = ref<'empty' | 'loading' | 'ready' | 'offline' | 'invalid'>('empty')
+const png = ref('')
+const dimensions = ref('')
+const error = ref('')
+const enlarged = ref(false)
+let pending: AbortController | undefined
+
+function editAgain() {
+  const edit = { name: 'inkscreen-edit' }
+  if (window.history.state?.back === router.resolve(edit).fullPath) router.back()
+  else router.replace(edit)
+}
+
+async function generate() {
+  if (!hasDraft || pending) return
+  const controller = new AbortController()
+  pending = controller
+  const timer = window.setTimeout(() => controller.abort(), 25000)
+  status.value = 'loading'
+  try {
+    const { img, title, text } = inkScreen
+    const response = await fetch('/api/v1/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'image/png' },
+      body: JSON.stringify({ img, title, text }),
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (response.status === 422 || response.status === 413) {
+      const problem = await response.json()
+      const fields: Record<string, string> = { photo: '照片', title: '标题', text: '正文' }
+      error.value = [fields[problem.field], problem.message || '请返回修改草稿。'].filter(Boolean).join(' · ')
+      status.value = 'invalid'
+      return
+    }
+    if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png') {
+      throw new Error('Preview unavailable')
+    }
+    // 站点仅允许同源和 data: 图片。沿用现有策略，不放宽其他页面权限。
+    const blob = await response.blob()
+    const url = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    if (controller.signal.aborted) throw new Error('Preview cancelled')
+    dimensions.value = image.naturalWidth + ' × ' + image.naturalHeight
+    png.value = url
+    status.value = 'ready'
+  } catch {
+    if (pending === controller) status.value = 'offline'
+  } finally {
+    clearTimeout(timer)
+    pending = undefined
+  }
+}
+
+onMounted(generate)
+onUnmounted(() => {
+  pending?.abort()
+  pending = undefined
+})
 
 // 获取当前日期
 const currentDate = computed(() => {
@@ -54,8 +123,27 @@ const currentDate = computed(() => {
 </script>
 
 <template>
-    <div class="gift-preview card col-lg-12 col-md-12 col-sm-12 col-sm-x-12">
-      <div class="image-placeholder">
+    <div class="gift-preview">
+      <div v-if="status === 'ready'" class="rendered">
+        <div class="preview-heading">
+          <h2>相框画面 <small>{{ dimensions }} px</small></h2>
+          <button class="zoom" type="button" :aria-pressed="enlarged" @click="enlarged = !enlarged">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="7"/>
+              <path d="m15 15 6 6M7 10h6"/><path v-if="!enlarged" d="M10 7v6"/>
+            </svg>
+            {{ enlarged ? '适应屏幕' : '放大查看' }}
+          </button>
+        </div>
+        <div class="paper" :class="{ enlarged }" tabindex="0" aria-label="墨水屏画面">
+          <img :src="png" alt="七色墨水屏预览" class="rendered-image" />
+        </div>
+      </div>
+      <p v-else-if="status === 'loading'" class="notice" role="status">正在生成七色预览…</p>
+      <p v-else-if="status === 'empty'" class="notice">还没有草稿，请先选择照片或填写文字。</p>
+      <p v-else-if="status === 'invalid'" class="notice problem" role="alert">{{ error }}</p>
+      <p v-else class="notice" role="status">七色预览暂时不可用，以下为本地预览，排版和颜色可能有差异。</p>
+      <div v-if="status === 'offline'" class="image-placeholder">
         <div class="container" id="captureArea">
           <!-- 顶部图片区域 -->
           <div class="image-section">
@@ -100,109 +188,131 @@ const currentDate = computed(() => {
           </div>
         </div>
       </div>
-      <div class="button-container">
-        <button class="btn btn-preview" @click="$router.push({ name: 'inkscreen-edit' })">返回编辑</button>
-        <button class="btn btn-preview" type="button" disabled title="目前仅本地预览，尚未接入发布">确定</button>
+      <p v-if="status === 'ready'" class="publish-note">
+        暂未开放相框发布，可以先保存七色图。
+      </p>
+      <div class="actions">
+        <button class="back" type="button" @click="editAgain">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6 6-6-6 6-6"/></svg>
+          返回编辑
+        </button>
+        <button v-if="status === 'offline'" class="primary" type="button" @click="generate">重试七色预览</button>
+        <a v-if="status === 'ready'" class="primary" :href="png" download="gift.png">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+          </svg>
+          保存七色图
+        </a>
       </div>
     </div>
 </template>
 
 <style scoped>
-.card {
+* { box-sizing: border-box; }
+.gift-preview {
+  padding: clamp(14px, 2vw, 24px);
   background: #fff;
-  border-radius: 2rem;
-  padding: 1rem 2rem;
-  box-shadow: 0 8px 12px #ebedf0;
-  border: 1px solid rgba(208, 206, 206, 0.4) !important;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  font: 15px/1.6 var(--sans);
 }
-
-.central {
+.preview-heading {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 2rem;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
 }
-
-.title h1 {
-  color: #333;
-  font-size: 2rem;
-  text-align: center;
-  margin: 0;
+.preview-heading h2 { font: 700 18px/1.5 var(--serif); }
+.preview-heading small {
+  display: inline-block;
+  color: var(--muted);
+  font: 14px var(--sans);
+  margin-left: 8px;
 }
-
-.row {
-  width: 100%;
-  max-width: 900px;
+.paper {
+  background: #f4f8f8;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: auto;
+  padding: clamp(6px, 1vw, 14px);
 }
+.rendered-image {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  max-height: 60vh;
+  height: auto;
+  width: auto;
+  box-shadow: 0 2px 10px #1833481c;
+}
+.paper.enlarged { max-height: 68vh; }
+.enlarged .rendered-image {
+  max-width: none;
+  max-height: none;
+  width: max(135%, 76vh);
+  image-rendering: pixelated;
+}
+.notice, .publish-note { text-align: center; color: var(--muted); }
+.publish-note { font-size: 14px; margin-top: 16px; }
+.notice { padding: 16px 0; }
+.problem { color: #a33b28; }
 
-.card {
-  background: #fff;
-  border-radius: 2rem;
-  padding: 2rem 1rem;
-  box-shadow: 0 8px 12px #ebedf0;
-  border: 1px solid rgba(208, 206, 206, 0.4) !important;
+.actions {
   display: flex;
-  flex-direction: column;
+  gap: 12px;
+  margin: 16px auto 0;
+  max-width: 420px;
+  justify-content: center;
+}
+button, .primary {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  cursor: pointer;
+  color: var(--accent);
+  font: 700 16px/1.5 var(--serif);
+  background: transparent;
+  border: 0;
+}
+.zoom { font: 500 14px var(--sans); flex: none; }
+svg {
+  width: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.actions > * {
+  flex: 1;
+  max-width: 210px;
+  border-radius: 13px;
+  padding: 8px;
+}
+.primary { background: var(--accent); color: white; }
+.primary:hover { background: #0a684f; }
+.back { background: #eaf6f2; }
+.back:hover { background: #def1e9; }
+
+@media (max-width: 420px) {
+  .preview-heading small { display: block; margin: 2px 0 0; font-size: 12px; }
+  .actions { gap: 8px; }
+  .actions > * { font-size: 14px; gap: 5px; }
+  .publish-note { font-size: 13px; }
 }
 
+/* 仅在服务不可用时展示浏览器排版。 */
 .image-placeholder {
+  display: flex;
+  justify-content: center;
   background: #f5f5f5;
   border: 2px dashed #ddd;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #999;
-  font-size: 1.2rem;
-  font-weight: bold;
-  width: 100%;
+  color: #777;
 }
-
-.button-container {
-  display: flex;
-  gap: 5rem;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.btn {
-  padding: 0.5rem 3rem;
-  border: none;
-  border-radius: 0.5rem;
-  background: #000;
-  color: #fff;
-  font-size: 1.3rem;
-  box-shadow: 0 2px 10px 0 rgb(92 92 92 / 44%);
-  font-family: 'Noto Serif SC', serif;
-  font-weight: 700;
-  margin-top: 10px;
-  cursor: pointer;
-}
-
-
-.btn-preview {
-  background: #2196F3;
-  color: white;
-}
-
-.btn-preview:hover {
-  background: #1976D2;
-  transform: translateY(-2px);
-}
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family: 'Microsoft YaHei', Arial, sans-serif;
-  height: 100vh;
-  background: linear-gradient(to bottom, #f0f9ff, #fefce8);
-  overflow: hidden;
-}
-
 .container {
   width: 448px;
   height: 600px;
@@ -423,17 +533,6 @@ body {
 
   .creator-name, .progress {
     font-size: 12px;
-  }
-
-  .button-container {
-    flex-direction: column;
-    gap: 1rem;
-    width: 100%;
-  }
-
-  .btn {
-    width: 100%;
-    padding: 0.75rem 1rem;
   }
 
   .weather-icons {

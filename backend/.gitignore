@@ -12,6 +12,9 @@ dist/
 .env
 .env.*
 !.env.example
+# 本机聚合接口密钥、城市和私人日期，包括编辑器备份。
+/calendar.local.yml*
+/calendar.local.yaml*
 data/
 *.db
 *.db-*

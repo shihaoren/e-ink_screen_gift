@@ -22,10 +22,11 @@ if errorlevel 1 (
 )
 if not exist ".env" (
     echo 正在生成本机测试配置，不会打印配网码。
-    uv run --locked python -c "from secrets import token_urlsafe; open('.env','x',encoding='utf-8').write('INK_WIFI_WEB_TOKEN='+token_urlsafe(32)+'\nINK_WIFI_DEVICE_TOKEN='+token_urlsafe(32)+'\nINK_WIFI_HOTSPOT_SSID=DuduSetup\n')"
+    uv run --locked python -c "from secrets import token_urlsafe; open('.env','x',encoding='utf-8').write('INK_WIFI_WEB_TOKEN='+token_urlsafe(32)+'\nINK_WIFI_DEVICE_TOKEN='+token_urlsafe(32)+'\nINK_WIFI_HOTSPOT_SSID=DuduSetup\nINK_JUHE_WEATHER_KEY=\nINK_JUHE_CALENDAR_KEY=\n')"
     if errorlevel 1 goto failed
 )
 echo 按 Ctrl+C 停止本窗口启动的服务。
+if not exist "calendar.local.yml" copy /-Y "calendar.example.yml" "calendar.local.yml" >nul
 set "INK_LOCAL_MEDIA=1"
 uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
 if errorlevel 1 goto failed

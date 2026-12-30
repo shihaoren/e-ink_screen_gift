@@ -6,8 +6,7 @@ const router = createRouter({
   scrollBehavior(to, from, saved) {
     if (saved) return saved
     if (to.name === 'inkscreen-wifi') return { el: '#wifi-card', top: 80 }
-    if (from.name === 'inkscreen-wifi' && to.name === 'inkscreen-edit') return false
-    if (to.name === 'inkscreen-preview' || from.name === 'inkscreen-preview' && to.name === 'inkscreen-edit') {
+    if (to.name === 'inkscreen-edit' || to.name === 'inkscreen-preview') {
       return { el: '.gift-page', top: 70 }
     }
     return { top: 0 }

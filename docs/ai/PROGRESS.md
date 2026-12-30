@@ -1,5 +1,47 @@
 # 开发进度
 
+## M3 / M4 · 发布与回执设计，待确认
+
+- 基线 `main` 的 `4420d5f`，保留已有未提交工作。新增 [docs/publishing.md](../publishing.md)，更新 `README.md` 和 `docs/ai/` 下的进度、待确认决策和待办。本轮只写文档，未暂存、提交或推送。
+- 核对 `backend/app/preview_api.py` 只返回 PNG，绘图结果已含 BIN。核对 `love_gift_esp32/` 的网络状态机、帧检查与驱动，默认 `m2_wifi` 未接显示，`m1_5in65f` 缺入口。草案建议锁定预览、持久化版本、按帧下载、刷新前核对、断线补报。
+- `git diff --check -- README.md docs/ai/DECISIONS.md docs/ai/TODO.md docs/ai/PROGRESS.md` 通过，Git 提示换行转换。PowerShell 检查新文档 8 个本地链接、锚点、行尾空格及图表代码块边界通过。未启动服务、运行应用测试、编译或烧录。方案确认后先做后端与模拟设备闭环。
+
+## M4 · 礼物编辑与配网流程
+
+- 基线 `main` 的 `4420d5f`，保留原工作区。此次只改礼物页相关前端、测试及说明，未改后端、固件、其他栏目、配网协议或全局样式。新增与已有变更均未暂存、提交或推送。
+- `my-love-project/src/pages/Inkscreen.vue` 显示制作进度，`src/router/index.ts` 只调整礼物编辑区滚动定位。`src/components/Edit.vue` 和 `src/assets/gift-photo.svg` 提供双端布局、选图及拖放，编辑区下方保留可选配网入口。配网单独显示，验证并等设备就绪后才填写网络。`src/components/Preview.vue` 支持返回和保存当前七色 PNG，发布步骤未开放。
+- 在 `my-love-project/` 执行 `npm.cmd run build` 和 `npm.cmd run test:wifi` 通过。`tests/wifi.mjs` 用隔离的 FastAPI 与无头 Chrome 验证编辑区 320、375、390、700、701、768、820、1024、1440 宽布局，桌面和手机视口覆盖空草稿、错误图片、选图、预览、PNG 下载、回退、配网模拟、返回草稿和凭据清除。另测桌面拖放和替换。未测真实手机或相框。下一步核对手机相册与下载体验，按发布方案接入版本保存及相框回执。
+
+## M4 · 礼物页七色预览
+
+- 基线 `main` 的 `4420d5f`。保留开始时的未提交工作。此次前端业务仅涉及 `my-love-project/src/components/Edit.vue` 的礼物提示和 `Preview.vue` 的预览与局部样式。其他页面、全局样式和配网逻辑未改。未暂存、提交或推送。
+- `backend/app/api.py` 注册 `preview_api.py` 的 `POST /api/v1/preview`。只收草稿图文，调用当日绘图，返回不缓存的七色 PNG。支持文字超限提示，服务不可用时本地回退和手动重试。刷新页面丢失草稿时提示返回编辑。未保存或发布。
+- `backend/` 下 `.venv/Scripts/python.exe -m pytest -o faulthandler_timeout=12 --tb=short` 通过 80 项，保留原有 Starlette 弃用警告 1 条。`tests/test_preview.py` 覆盖图片一致、无写入、内容大小和无效输入。`tests/serve_wifi.py` 隔离本机日历和外部 API 密钥。
+- `my-love-project/` 下 `npm.cmd run build` 通过。修复 `tests/wifi.mjs` 新增变量重名后，`npm.cmd run test:wifi` 通过。无头 Chrome 1440 × 900、390 × 844 和 320 × 640 验证适配，覆盖文字与照片、缩放、超限、断网回退、重试、返回及原配网流程。未连接真实手机、真实天气或面板，未变更常驻服务。下一步真机核对，公网部署前先确定预览访问控制。
+
+## M3 · 聚合天气、节假日与特殊日期已接入 Python
+
+- `main` 基线 `4420d5f`，保留此前未提交变更。新增 `backend/app/services/juhe.py`、`calendar_config.py`、`calendar.py`，由 `app/config.py` 和 `app/main.py` 配置并创建 `app.state.calendar`。按需获取当日快照，两个来源独立缓存和降级。绘图 `models.py`、`layout.py` 增加特殊日期优先级和蛋糕、烟花图标。未新增公开查询接口，Vue 尚未接入七色预览。
+- `backend/pyproject.toml`、`uv.lock` 锁定 PyYAML 6.0.5。更新 `backend/.gitignore`、`start-python.cmd`、两个空白配置模板和[本机配置说明](../../backend/README.md#天气和私人日期)。本机只追加两个空密钥字段并创建空白日期配置，未动原配网值。`git check-ignore` 和 `git ls-files` 确认两份真实文件忽略且未跟踪。
+- `backend/` 下 `.venv/Scripts/python.exe -m pytest -o faulthandler_timeout=12 --tb=short` 在沙箱外通过 68 项，保留 Starlette 弃用警告 1 条。`tests/test_calendar.py`、`tests/test_rendering.py` 新增模拟 HTTP、缓存、异常脱敏、闰日、冲突和图标渲染测试。用 `uv run --offline --cache-dir .uv-cache --locked --env-file .env python -m app.render_today --font C:/Windows/Fonts/msyh.ttc` 验证空密钥可生成 134400 字节帧，另目视核对两张虚构日期样例。未联网请求聚合、未实测设备或运行完整启动脚本。
+- Ruff 检查与格式通过，原有读取异常的 `app/main.py` 和 `tests/test_web.py` 由 Python 读取再经标准输入检查。此机 `git diff --numstat -- app/main.py` 异常退出，已通过 Python 比对 HEAD，只有预期的导入与注册两行变化，`tests/test_web.py` 内容与 HEAD 相同。未暂存、提交或推送。下一步用用户配置联调真实请求，接入 Vue 七色预览。
+
+## M3 · Python 离线七色绘图已实现
+
+- 基线 `main` 的 `4420d5f`，本地跟踪引用一致，未联网核实。保留先前首页修复等工作区变更。新增绘图代码、测试和文档未暂存、提交或推送。核对旧代码、14 个图标和 154 份历史帧的结果见[绘图接手记录](../code-inventory.md)。
+- `backend/app/rendering/` 的 `models.py` 定义面板、内容与快照，`renderer.py` 提供 `render()`，`layout.py`、`typography.py`、`photo.py` 处理两种模板、折行和裁切，`palette.py`、`frame.py` 生成同源七色 PNG 与原生 BIN 并支持 `verify_frame()`。未新增依赖，没有修改固件、HTTP 或 Vue。更新根目录、后端 README 和 AI 交接文档。
+- 在 `backend/` 执行 `.venv/Scripts/python.exe -m pytest -o faulthandler_timeout=12 --tb=short`。沙箱内 FastAPI 的 socketpair 阻塞，沙箱外全量 43 项通过，含 `tests/test_frame.py` 和 `tests/test_rendering.py` 共 32 项新增测试。保留 Starlette 对 httpx 的 1 条弃用警告。覆盖四个方向、不同尺寸、同长度错型号、逐像素还原、损坏数据和排版异常。
+- `ruff check` 和 `ruff format --check` 对绘图包及两份新测试通过。全量 Ruff 直接读取原有 `app/main.py`、`tests/test_web.py` 报非 UTF-8，Python 读到的字节均与 HEAD 一致，用标准输入单独交给 Ruff 通过，其余文件检查通过。未改这两个文件。
+- 本机复跑[离线示例](../../backend/README.md#离线生成日历)得到 448 × 600 PNG 和 134400 字节 BIN。另目视检查合成图、纯文字及 480 × 800 模拟预览。模拟尺寸仅验证扩展能力，未确认 7.3 英寸屏。样例和字体不随 Git 同步。
+- 下一步接入日期天气与网页七色预览，再按同一版本发布。部署前核实字体和图标许可。未接实机，实际朝向、清晰度和显色仍需验证。
+
+## 2026-12-30 · 原站样式与首页图片
+
+- 当前基线为 `main` 的 `4420d5f`，本地跟踪引用一致，未联网核实。该版本已恢复原站页面，配网嵌在“秘密”礼物页的 WiFi 卡片。保留原组件、配色、素材、动画和操作。后续仅做必要的响应式适配与新增功能。
+- 本机复现 Vite 单独启动时的两处故障。爱心和五个栏目图标返回 HTML，头像代理因 8000 未启动而返回 500。`my-love-project/src/components/Banner.vue`、`Card.vue` 和 `src/main.ts` 改用模块导入公共图片与标签图标。`vite.config.ts` 仅向本机提供三处固定图片，与 FastAPI 路径一致。`src/assets/site.css` 消除标准模式给头像、波浪额外留下的 12 像素间隙。未修改原工程和私人图片。
+- 在 `my-love-project` 执行 `npm.cmd run build` 与 `npm.cmd run test:wifi` 通过。`tests/wifi.mjs` 新增开发和构建两种首页的图片解码与缺图回退检查。桌面和手机视口模拟配网通过。另在无常驻 Python 的 5173 实测封面、双头像、爱心和五张卡片图标解码成功，320、375、390、768、820、1024、1200、1440 宽的首页和礼物编辑页均无横向溢出。外部字体请求在验证时已拦截。未测真机。
+- 本次修复未暂存或提交。`git status` 另列出 `backend/app/main.py` 和 `backend/tests/test_web.py`，Python 读取内容与 HEAD 相同，不重置。换机需单独同步本机图片，再复测双头像与“点点滴滴”。真实热点与七色绘图仍待验证。
+
 ## 2026-12-29 · 首页和礼物页
 
 - 基于 `main` 的 `b5c1e66`，本地跟踪引用一致，未联网核实。开始时工作区干净。改动未暂存、提交或推送。

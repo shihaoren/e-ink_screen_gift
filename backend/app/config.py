@@ -11,6 +11,11 @@ class Settings:
     wifi_web_token: str = field(default="", repr=False)
     wifi_device_token: str = field(default="", repr=False)
     wifi_hotspot_ssid: str = field(default="", repr=False)
+    juhe_weather_key: str = field(default="", repr=False)
+    juhe_calendar_key: str = field(default="", repr=False)
+    calendar_file: Path = BACKEND_DIR / "calendar.local.yml"
+    publish_web_token: str = field(default="", repr=False)
+    publish_device_token: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -21,6 +26,10 @@ class Settings:
             wifi_web_token=os.environ.get("INK_WIFI_WEB_TOKEN", ""),
             wifi_device_token=os.environ.get("INK_WIFI_DEVICE_TOKEN", ""),
             wifi_hotspot_ssid=os.environ.get("INK_WIFI_HOTSPOT_SSID", ""),
+            juhe_weather_key=os.environ.get("INK_JUHE_WEATHER_KEY", "").strip(),
+            juhe_calendar_key=os.environ.get("INK_JUHE_CALENDAR_KEY", "").strip(),
+            publish_web_token=os.environ.get("INK_PUBLISH_WEB_TOKEN", ""),
+            publish_device_token=os.environ.get("INK_PUBLISH_DEVICE_TOKEN", ""),
         )
 
     @property

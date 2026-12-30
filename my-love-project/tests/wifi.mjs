@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
 
 const backend = fileURLToPath(new URL('../../backend/', import.meta.url))
 const python = join(backend, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
@@ -13,6 +14,50 @@ const device = randomUUID()
 const hotspot = 'test-hotspot'
 const ssid = ' 测试 Wi-Fi '
 const password = ' test-only '
+
+// SPA 回退可能用 200 返回 HTML，须检查实际图片能否解码。
+async function checkHomeImages(page) {
+  const icons = page.locator('.love-icon img, .card-wrap img')
+  await page.locator('.card-wrap img').first().waitFor()
+  assert.equal(await icons.count(), 6)
+  const decoded = await page.evaluate(async () => {
+    const cover = new Image()
+    const url = getComputedStyle(document.querySelector('.bg-img')).backgroundImage
+    cover.src = url.slice(5, -2)
+    const favicon = new Image()
+    // Chrome 会单独处理标签图标，用独立请求验证同一文件的实际内容。
+    favicon.src = document.querySelector('link[rel="icon"]').href + '?check=1'
+    const images = [...document.querySelectorAll('.love-icon img, .card-wrap img'), cover, favicon]
+    await Promise.all(images.map(img => img.decode()))
+    return images.every(img => img.naturalWidth > 0 && img.naturalHeight > 0)
+  })
+  assert.ok(decoded)
+  await page.waitForFunction(() => ['.img-male img', '.img-female img'].every(selector =>
+    document.querySelector(selector)?.naturalWidth > 0))
+}
+
+async function checkDevImages(browser) {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } })
+  try {
+    await server.listen()
+    const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+    const page = await browser.newPage()
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort())
+    // 仅检查本机资源入口的响应类型，测试页面使用缺图回退，不读取私人图片。
+    for (const side of ['left', 'right']) {
+      const response = await page.request.head(origin + '/local-media/' + side)
+      assert.ok(response.status() === 204 ||
+        (response.status() === 200 && response.headers()['content-type'] === 'image/jpeg'))
+    }
+    await page.route('**/local-media/*', route => route.fulfill({ status: 204 }))
+    await page.goto(origin)
+    await checkHomeImages(page)
+    await page.close()
+    console.log('Vite 首页图片通过')
+  } finally {
+    await server.close()
+  }
+}
 
 async function check(browser, mobile) {
   const server = spawn(python, ['-m', 'tests.serve_wifi'], {
@@ -40,6 +85,7 @@ async function check(browser, mobile) {
     page.setDefaultTimeout(9000)
     const failures = []
     let posts = 0
+    const previews = []
     let wifiRequests = 0
     page.on('pageerror', () => failures.push('pageerror'))
     const font = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//
@@ -48,9 +94,13 @@ async function check(browser, mobile) {
       if (font.test(request.url())) return
       if (!request.url().startsWith(origin + '/') || (request.url().includes('/api/') && request.url().includes('?'))) failures.push('url')
       if (request.url().includes('/api/wifi/')) wifiRequests++
-      if (request.method() === 'POST') posts++
+      if (request.method() === 'POST') {
+        if (request.url() === origin + '/api/v1/preview') previews.push(request.postDataJSON())
+        else posts++
+      }
     })
     page.on('response', response => {
+      if (response.status() === 422 && response.url() === origin + '/api/v1/preview') return
       if (response.status() >= 400 && !response.url().includes('/api/wifi/')) failures.push('resource')
     })
     const view = text => page.getByText(text, { exact: true }).waitFor()
@@ -80,6 +130,7 @@ async function check(browser, mobile) {
 
     await page.goto(origin + '/')
     await view('这是我们一起走过的')
+    await checkHomeImages(page)
     assert.equal(await page.locator('#code').count(), 0)
     await fits()
     await screenshot('home')
@@ -89,28 +140,134 @@ async function check(browser, mobile) {
       await fits()
       await follow('返回首页')
     }
+    const editor = page.getByRole('button', { name: '选择照片' })
+    const giftShot = async name => {
+      const clip = await page.locator('.gift-page').evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x: x + scrollX, y: y + scrollY, width, height }
+      })
+      await page.screenshot({
+        path: `node_modules/.tmp/${mobile ? 'mobile' : 'desktop'}-${name}.png`,
+        clip, fullPage: true,
+        animations: 'disabled',
+      })
+    }
     await page.locator('.card-wrap a[href="/inkscreen"]').click()
-    await view('墨水屏内容配置')
+    await editor.waitFor()
+    await page.waitForFunction(() => {
+      const heading = document.querySelector('.gift-page h1').getBoundingClientRect()
+      return heading.top >= document.querySelector('.header-wrap').getBoundingClientRect().bottom &&
+        heading.bottom < innerHeight
+    })
     await page.reload()
-    await view('墨水屏内容配置')
+    await editor.waitFor()
+    assert.equal(await page.locator('#ssid, #password, #code').count(), 0)
+    assert.ok(await page.locator('.illustration').evaluate(async el => {
+      await el.decode()
+      return el.naturalWidth > 0
+    }))
+    assert.equal(await page.locator('.gift-steps [aria-current]').count(), 1)
+    assert.equal(await page.locator('.gift-steps [aria-disabled=true]').count(), 1)
+    await giftShot('editor')
+    for (const width of mobile ? [320, 375, 390] : [700, 701, 768, 820, 1024, 1440]) {
+      await page.setViewportSize({ width, height: mobile ? 844 : 900 })
+      await fits()
+      const photo = await editor.boundingBox()
+      const title = await page.locator('#title').boundingBox()
+      assert.ok(width > 700 ? photo.x + photo.width < title.x : photo.y + photo.height < title.y)
+    }
+    await click('预览效果')
+    await page.getByRole('alert').filter({ hasText: '先选一张照片' }).waitFor()
+    assert.equal(previews.length, 0)
+    await page.setInputFiles('input[type=file]', {
+      name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('invalid'),
+    })
+    await page.getByRole('alert').filter({ hasText: 'JPG' }).waitFor()
+    await page.setInputFiles('input[type=file]', {
+      name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid'),
+    })
+    await page.getByRole('alert').filter({ hasText: '照片读取失败' }).waitFor()
+    assert.equal(previews.length, 0)
     await fits()
     await screenshot('gift')
+    const preview = page.getByAltText('七色墨水屏预览')
+    const checkPreview = async () => {
+      await preview.waitFor()
+      await page.locator('.gift-steps [aria-current]').filter({ hasText: '七色预览' }).waitFor()
+      assert.ok(await preview.evaluate(async image => {
+        await image.decode()
+        const rect = image.getBoundingClientRect()
+        return image.src.startsWith('data:image/png;base64,') &&
+          image.naturalWidth === 448 && image.naturalHeight === 600 &&
+          Math.abs(rect.width / rect.height - 448 / 600) < 0.005 &&
+          rect.left >= 0 && rect.right <= innerWidth
+      }))
+      await fits()
+    }
     await page.fill('#title', '一份小礼物')
     await page.fill('#content', '今天也要开心')
     await click('预览效果')
-    await view('今天也要开心')
-    await fits()
+    await checkPreview()
+    assert.deepEqual(previews, [{ title: '一份小礼物', text: '今天也要开心' }])
+    const textPreview = await preview.getAttribute('src')
+    await page.getByText('暂未开放相框发布，可以先保存七色图。').waitFor()
+    const download = page.getByRole('link', { name: '保存七色图' })
+    assert.equal(await download.getAttribute('href'), textPreview)
+    assert.equal(await download.getAttribute('download'), 'gift.png')
+    const saved = page.waitForEvent('download')
+    await download.click()
+    assert.equal((await saved).suggestedFilename(), 'gift.png')
     await click('返回编辑')
     assert.equal(await page.inputValue('#title'), '一份小礼物')
+    if (!mobile) {
+      await page.locator('.photo-area').evaluate(async zone => {
+        const canvas = document.createElement('canvas')
+        const blob = await new Promise(resolve => canvas.toBlob(resolve))
+        const files = new DataTransfer()
+        files.items.add(new File([blob], 'test.png', { type: 'image/png' }))
+        zone.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: files }))
+      })
+      await page.getByAltText('已选照片').waitFor()
+    }
     await page.setInputFiles('input[type=file]', fileURLToPath(new URL('../public/weather/moon_1.png', import.meta.url)))
     await page.getByAltText('已选照片').waitFor()
+    await page.waitForFunction(() => document.querySelector('.photo').naturalWidth === 100)
+    await giftShot('selected')
+    await click('预览效果')
+    await checkPreview()
+    assert.equal(previews.length, 2)
+    assert.deepEqual(Object.keys(previews[1]).sort(), ['img', 'text', 'title'])
+    assert.ok((await preview.getAttribute('src')) !== textPreview)
+    await page.locator('.gift-preview').screenshot({
+      path: `node_modules/.tmp/${mobile ? 'mobile' : 'desktop'}-gift-preview.png`,
+    })
+    await screenshot('preview')
+    if (mobile) {
+      await page.setViewportSize({ width: 320, height: 640 })
+      await checkPreview()
+    }
+    await click('放大查看')
+    assert.ok(await page.locator('.paper').evaluate(el => el.scrollWidth > el.clientWidth))
+    await fits()
+    await click('适应屏幕')
+    await checkPreview()
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 })
+    await click('返回编辑')
+    await page.fill('#content', '测试换行\n'.repeat(20))
+    await click('预览效果')
+    await page.getByRole('alert').filter({ hasText: '正文' }).waitFor()
+    await click('返回编辑')
+    assert.equal(await page.inputValue('#content'), '测试换行\n'.repeat(20))
+    await page.fill('#content', '今天也要开心')
+    await page.route('**/api/v1/preview', route => route.abort(), { times: 1 })
     await click('预览效果')
     await page.getByAltText('显示图片').waitFor()
-    await fits()
-    await screenshot('preview')
+    await click('重试七色预览')
+    await checkPreview()
     await click('返回编辑')
     await click('相框配网')
     await view('给相框连上 Wi-Fi')
+    assert.equal(await page.locator('#title, #content, .gift-steps').count(), 0)
     await click('返回礼物')
     assert.equal(await page.inputValue('#content'), '今天也要开心')
     await page.getByAltText('已选照片').waitFor()
@@ -123,7 +280,7 @@ async function check(browser, mobile) {
     await view('给相框连上 Wi-Fi')
     await follow('返回首页')
     await page.locator('.card-wrap a[href="/inkscreen"]').click()
-    await view('墨水屏内容配置')
+    await editor.waitFor()
     assert.equal(await page.inputValue('#title'), '')
     if (mobile) await page.goto(origin + '/wifi')
     else await click('相框配网')
@@ -200,19 +357,20 @@ async function check(browser, mobile) {
     assert.equal(posts, 3)
     assert.ok(await page.evaluate(() => !localStorage.length && !sessionStorage.length))
     await click('完成')
-    await view('墨水屏内容配置')
+    await editor.waitFor()
     await click('相框配网')
     await login(web)
     await view('上次配网成功')
     await click('完成')
-    await page.fill('#ssid', ssid)
-    await page.fill('#password', password)
+    assert.equal(await page.locator('#ssid, #password, #code').count(), 0)
     await click('相框配网')
     assert.equal((await pull()).status, 204)
     await login(web)
     await view('设置家庭 Wi-Fi')
-    assert.ok(await page.inputValue('#ssid') === ssid)
-    assert.ok(await page.inputValue('#password') === password)
+    assert.equal(await page.inputValue('#ssid'), '')
+    assert.equal(await page.inputValue('#password'), '')
+    await page.fill('#ssid', ssid)
+    await page.fill('#password', password)
     assert.equal(posts, 3)
     // 模拟填表期间热点接收窗口关闭。旧 connected 不应覆盖等待状态。
     await page.route('**/api/wifi/config', route => route.fulfill({
@@ -228,6 +386,10 @@ async function check(browser, mobile) {
     await page.reload()
     await view('给相框连上 Wi-Fi')
     assert.equal(await page.inputValue('#code'), '')
+    await page.goto(origin + '/inkscreen/preview')
+    await view('还没有草稿，请先选择照片或填写文字。')
+    await click('返回编辑')
+    await editor.waitFor()
     assert.deepEqual(failures, [])
     await page.close()
     console.log(mobile ? '手机视口通过' : '桌面视口通过')
@@ -239,6 +401,7 @@ async function check(browser, mobile) {
 
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
 try {
+  await checkDevImages(browser)
   await Promise.all([check(browser, false), check(browser, true)])
 } finally {
   await browser.close()
