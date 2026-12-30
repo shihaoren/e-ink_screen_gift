@@ -1,5 +1,16 @@
 # 开发进度
 
+## M1 · 5.65 F 离线测试固件
+
+- 基于 `main` 的 `c2b5063` 新增 `love_gift_esp32/src/m1/main.cpp`。串口手动触发七色色块和两种竖屏方向的定位图，使用固定参考 CRC32，复用驱动的全帧预校验、180 秒间隔、BUSY 超时停机和休眠。上电不会自动刷屏。
+- `pio run -c .pio/m1-local.ini -e m1_5in65f` 通过，Espressif32 6.12.0，RAM 6.6%，Flash 20.9%。默认 esptool 4.9.0 缺少 `intelhex`，本机在 Git 忽略的 `.pio/` 下选择了已安装的 esptool 4.5.1 和本地工具链，仓库的 `platformio.ini` 保留原配置。固定帧的 CRC32 已独立计算核对。
+- USB 重插后恢复 CH343 的 COM3。执行 `pio run -c .pio/m1-local.ini -e m1_5in65f -t upload --upload-port COM3` 成功，识别 ESP32-D0WD-V3 rev 3.1，已写入区段均通过哈希校验。复位后 115200 串口查询收到 `ready=0 stopped=0 refreshes=0`。
+- 实机为微雪 e-Paper ESP32 Driver Board Rev 3 和 5.65 F，USB 供电，2 号 ON。COM3 以 115200 查询 `?`，等到 `ready=1` 后发送单次测试命令。每帧 134400 字节，色块命令 `c` 的输入和目标 CRC32 均为 `9685DD1D`。超时即停测。
+- B 档首次测试，复位后等待 BUSY 高电平 5 秒超时，未进入送帧或刷新阶段。用户随后发现屏幕连接有误，并切到 A 档，无法单独判断档位的影响。
+- A 档首次测试，串口 RTS 复位解除上次停机，两次等待 BUSY 高电平（复位后、上电后）均为 0 ms。送帧完成，刷新开始阶段等 BUSY 低电平 3 秒超时，`stopped=1 refreshes=0`。用户确认屏幕完全没闪、画面没变。对照[微雪 Rev 3 直连图](https://docs.waveshare.net/assets/images/Epd_esp32_hard_1-9261e8fd333a82afdb6aea8af910a380.webp)，实物照片中屏幕显示面与驱动板元件面朝向一致，用户随后断电检查并重新插紧锁好排线。
+- A 档重新插紧、上电后沿用同一固件，七色色块首次完成驱动流程。BUSY 等待时间依次为复位 0 ms、上电 96 ms、刷新开始 0 ms、刷新结束 11286 ms、关电 0 ms。命令发出约 13.7 秒后串口报告休眠，`ready=0 stopped=0 refreshes=1`。用户目视确认七色完整、画面正常。排线接触是此前故障的可能原因。
+- 同次启动下，在驱动的 180 秒保护间隔结束后发送 `p`。面板从休眠重新初始化并刷新 90° 竖屏定位图，输入和目标 CRC32 均为 `4D801FAA`。BUSY 等待时间依次为复位 0 ms、上电 96 ms、刷新开始 0 ms、刷新结束 11286 ms、关电 0 ms。发令后约 13.8 秒再次报告休眠，`ready=0 stopped=0 refreshes=2`。
+
 ## M3 / M4 · 发布与回执设计，待确认
 
 - 基线 `main` 的 `4420d5f`，保留已有未提交工作。新增 [docs/publishing.md](../publishing.md)，更新 `README.md` 和 `docs/ai/` 下的进度、待确认决策和待办。本轮只写文档，未暂存、提交或推送。

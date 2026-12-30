@@ -83,7 +83,7 @@ uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 800
 | 位置 | 已核对的用途 | Git 状态与边界 |
 | --- | --- | --- |
 | [backend](backend/README.md) | 新 Python 工程，`app/main.py` 提供网站页面、健康检查与配网 API。 | 仅挂载前端构建资源和已知页面路径。启用配网后 SQLite 留存编号和状态。 |
-| [love_gift_esp32](love_gift_esp32/platformio.ini) | 默认 `m2_wifi` 只编译 [src/m2](love_gift_esp32/src/m2/) 的网络逻辑。另有待完成的 `m1_5in65f` 和历史 `esp32dev`。 | [私有配置模板](love_gift_esp32/include/GiftConfig.example.h) 留空时禁用联网。新目标无需旧的 `src/InitWifi.cpp`，不接旧站。 |
+| [love_gift_esp32](love_gift_esp32/platformio.ini) | 默认 `m2_wifi` 只编译 [src/m2](love_gift_esp32/src/m2/) 的网络逻辑。`m1_5in65f` 提供 [5.65 F 串口离线测试](docs/ai/CONTEXT.md#m1-离线验收)。另有历史 `esp32dev`。 | [私有配置模板](love_gift_esp32/include/GiftConfig.example.h) 留空时禁用联网。新目标无需旧的 `src/InitWifi.cpp`，不接旧站。 |
 | `epaperCreate/` | `ImgCreate.py`、`DayCreate.py` 等提供旧绘图参考。 | 含本地配置、密钥与素材，整个目录仅留本机。换机前单独核实安全备份。 |
 | `dst-server/` | 旧 Java 后端。可查 `EpaperTask.java` 和 `EpaperStatusController.java` 梳理调度与状态。 | 含私密配置，仅留本机，不直接运行。 |
 | [my-love-project](my-love-project/README.md) | Vite 从 `src/index.html` 启动 Vue Router。礼物页 `src/pages/Inkscreen.vue` 包含编辑、预览和配网子路由。 | 构建沿用 `backend/dist/wifi/`，不复制整个 public 目录。禁止直连旧接口。 |
@@ -111,7 +111,7 @@ uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 800
 | 阶段 | 当前状态 | 验收重点 |
 | --- | --- | --- |
 | M0 工程初始化 | Python 初始化 3 项测试通过，Ruff 检查通过 | 固定目录与锁文件，后续在现有结构内开发 |
-| M1 离线显示 | 本机固件改动未完成，暂停至板卡到手 | 补齐入口和调用方，编译后校准竖屏方向、颜色与休眠唤醒 |
+| M1 离线显示 | 5.65 F 在 A 档重新插紧排线后完成首次刷新并发送休眠指令，用户确认七色完整、画面正常，见[实测记录](docs/ai/PROGRESS.md) | 验证四角定位、休眠唤醒及至少三轮重复性 |
 | M2 手机热点引导 | Vue 双端视口与 FastAPI 模拟设备联调通过，ESP32 主机状态机测试通过 | 验证板级构建、真实手机热点、掉电重连和屏幕引导 |
 | M3 Python 与设备 | 七色 PNG 与 BIN 逐像素比对、聚合模拟接口和私人提醒通过，后端 80 项测试通过 | 真实密钥验证、发布和设备取帧，实机验证坏帧拒收与回执 |
 | M4 Vue 双端内容流程 | 礼物编辑、七色预览、保存 PNG、可选配网和失败重试通过双端视口验证 | 真机确认触屏体验，接入发布和状态查询 |

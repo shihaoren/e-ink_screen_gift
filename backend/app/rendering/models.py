@@ -46,7 +46,7 @@ class PanelProfile:
         return self.row_bytes * self.native_size[1]
 
 
-# 原工程按逆时针 90° 输出，实物的上沿仍需用四角图校准。
+# M1 四角图实测，正对显示面、排线在左时，竖图逆时针旋转 90° 后按原生行序送屏。
 PANEL_565F = PanelProfile("5in65f", _KNOWN_SIZES["5in65f"], 90)
 
 

@@ -119,7 +119,7 @@ print(result.profile.view_size, result.frame_size, hex(result.crc32))
 - 在 `Content` 传入 `photo=Path(...).read_bytes()` 切换到照片模板。仅支持静态 JPG、PNG，最多 5 MiB、5000 万像素，长边最多 16384 像素。处理 EXIF、透明背景和等比例居中裁切。标题单行，正文自动折行，超限抛出 `RenderError`，通过 `.field` 定位字段。
 - `Snapshot` 由调用方提供本地日期，农历、农历日数字、节气、节日、天气和整数摄氏温度均可选。缺天气显示未知图标，缺农历日不画月相。图标默认取仓库内 `my-love-project/public/weather/`，独立部署时可通过 `Assets(..., icons=...)` 指定素材目录。
 - `PanelProfile(model, native_size, rotation)` 由受信任的设备配置提供。角度按观看方向转到原生行序逆时针计算。当前模板为竖版，编码限定现有七色索引、4 bpp、每行偶数像素。行字节数和帧长从原生尺寸推导。面板型号相同也要核对尺寸和方向。7.3 英寸屏后缀、驱动和色码待核实，不能按对角线直接套用测试参数。
-- `verify_frame(result, expected)` 要传入目标设备的独立配置。它核对元数据、帧长度、CRC32、颜色码，无法替代固件端校验。示例的 BIN 仅用于离线验证，尚未校准实际朝向。
+- `verify_frame(result, expected)` 要传入目标设备的独立配置。它核对元数据、帧长度、CRC32、颜色码，无法替代固件端校验。5.65 F 正面看排线在左，已由 [M1 定位图](../docs/ai/PROGRESS.md)确认逆时针 90° 映射。示例 BIN 的实机图文效果待验证。
 
 复测可运行 `.\.venv\Scripts\python.exe -m pytest tests/test_frame.py tests/test_rendering.py`。测试默认寻找本机字体，可用 `INK_TEST_FONT` 指定中文字体。无可用字体时，依赖字体的用例会跳过。
 
